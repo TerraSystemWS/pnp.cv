@@ -34,7 +34,7 @@ const Inscreve = ({ social, contato, edicao, navbar }: any) => {
 
   const dataFim = edicao?.data?.attributes?.data_fim
     ? fimDoDia(edicao.data.attributes.data_fim)
-    : new Date("2025-01-31")
+    : new Date("2027-01-31")
   const diffDays = Math.max(0, Math.ceil((dataFim.getTime() - Date.now()) / 86400000))
   const deadlineStr = dataFim.toLocaleDateString("pt-PT", { day: "numeric", month: "long", year: "numeric" })
 

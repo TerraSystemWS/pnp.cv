@@ -10,7 +10,7 @@ const Inscrever = () => {
             <h2 className="text-3xl font-semibold tracking-tight text-gray-900 sm:text-4xl text-center lg:text-left">
               <span className="block">Pronto para se inscrever?</span>
               <span className="block text-amarelo-ouro text-lg font-semibold mt-2">
-                Inscrições abertas de 1 a 31 de janeiro de 2025
+                Inscrições abertas até 31 de janeiro de 2027
               </span>
             </h2>
 
