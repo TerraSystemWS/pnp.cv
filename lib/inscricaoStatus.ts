@@ -24,14 +24,20 @@ export function getEstado(i: EstadoInput): Estado {
   return "preparacao"
 }
 
-// Fim do dia (hora de Cabo Verde, UTC-1) da data_fim da edição — igual ao
+const diaCV = (value: string | Date) =>
+  new Date(value).toLocaleDateString("en-CA", { timeZone: "Atlantic/Cape_Verde" }).split("-").map(Number)
+
+// Fim do dia (hora de Cabo Verde, UTC-1) de inscricoes_fim da edição — igual ao
 // prazo calculado no Strapi, para "até dia X" incluir o dia X inteiro.
 export function fimDoDia(dataFim: string | Date): Date {
-  const [y, m, d] = new Date(dataFim)
-    .toLocaleDateString("en-CA", { timeZone: "Atlantic/Cape_Verde" })
-    .split("-")
-    .map(Number)
+  const [y, m, d] = diaCV(dataFim)
   return new Date(Date.UTC(y, m - 1, d, 23, 59, 59, 999) + 60 * 60 * 1000)
+}
+
+// Início do dia (hora de Cabo Verde) de inscricoes_inicio — igual à abertura no Strapi.
+export function inicioDoDia(dataInicio: string | Date): Date {
+  const [y, m, d] = diaCV(dataInicio)
+  return new Date(Date.UTC(y, m - 1, d, 0, 0, 0, 0) + 60 * 60 * 1000)
 }
 
 // Dias que faltam até ao prazo, ou null se não houver prazo (já confirmada,

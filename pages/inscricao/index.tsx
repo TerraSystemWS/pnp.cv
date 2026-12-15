@@ -10,7 +10,7 @@ import Swal from "sweetalert2"
 import { useFetchUser } from "../../lib/authContext"
 import { useEffect, useState } from "react"
 import { GOLD, GOLD_DARK, INK, INK_SOFT, BG, BG_ALT, CARD, BORDER, FONT, FONT_IMPORT } from "../../lib/theme"
-import { getEstado, ESTADO_LABEL, diasRestantes, fimDoDia } from "../../lib/inscricaoStatus"
+import { getEstado, ESTADO_LABEL, diasRestantes, fimDoDia, inicioDoDia } from "../../lib/inscricaoStatus"
 
 const api_link = process.env.NEXT_PUBLIC_STRAPI_URL
 
@@ -32,11 +32,15 @@ const Inscreve = ({ social, contato, edicao, navbar }: any) => {
   const [minhas, setMinhas] = useState<MinhaInscricao[] | null>(null)
   const [creating, setCreating] = useState(false)
 
-  const dataFim = edicao?.data?.attributes?.data_fim
-    ? fimDoDia(edicao.data.attributes.data_fim)
-    : new Date("2027-01-31")
+  const fmt = (d: Date) =>
+    d.toLocaleDateString("pt-PT", { day: "numeric", month: "long", year: "numeric", timeZone: "Atlantic/Cape_Verde" })
+  const attrs = edicao?.data?.attributes
+  const dataFim = attrs?.inscricoes_fim ? fimDoDia(attrs.inscricoes_fim) : fimDoDia("2027-01-31T12:00:00Z")
+  const dataInicio = attrs?.inscricoes_inicio ? inicioDoDia(attrs.inscricoes_inicio) : null
+  const porAbrir = !!dataInicio && dataInicio.getTime() > Date.now()
   const diffDays = Math.max(0, Math.ceil((dataFim.getTime() - Date.now()) / 86400000))
-  const deadlineStr = dataFim.toLocaleDateString("pt-PT", { day: "numeric", month: "long", year: "numeric" })
+  const deadlineStr = fmt(dataFim)
+  const aberturaStr = dataInicio ? fmt(dataInicio) : ""
 
   useEffect(() => {
     if (loading || !user) return
@@ -276,9 +280,15 @@ const Inscreve = ({ social, contato, edicao, navbar }: any) => {
         <div className="pnp-hero pt-28 pb-14 px-6 text-center">
           <div className="pnp-deadline mb-8">
             <span className="pnp-dot" />
-            Prazo: {deadlineStr}
-            {diffDays > 0 && <span style={{ color: INK_SOFT }}>· {diffDays} dias</span>}
-            {diffDays === 0 && <span style={{ color: "#c0392b" }}>· Encerrado</span>}
+            {porAbrir ? (
+              <>Candidaturas de {aberturaStr} a {deadlineStr}</>
+            ) : (
+              <>
+                Prazo: {deadlineStr}
+                {diffDays > 0 && <span style={{ color: INK_SOFT }}>· {diffDays} dias</span>}
+                {diffDays === 0 && <span style={{ color: "#c0392b" }}>· Encerrado</span>}
+              </>
+            )}
           </div>
 
           <h1 style={{ fontFamily: FONT, fontWeight: 700, color: INK }} className="text-5xl md:text-7xl leading-none tracking-tight mb-3">
@@ -343,8 +353,8 @@ const Inscreve = ({ social, contato, edicao, navbar }: any) => {
                     Continue uma candidatura ou crie uma nova. O email de contacto é o da sua conta.
                   </p>
                 </div>
-                <button type="button" className="pnp-btn" style={{ width: "auto", marginTop: 0 }} onClick={novaCandidatura} disabled={creating}>
-                  {creating ? "A criar…" : "+ Nova candidatura"}
+                <button type="button" className="pnp-btn" style={{ width: "auto", marginTop: 0 }} onClick={novaCandidatura} disabled={creating || porAbrir}>
+                  {creating ? "A criar…" : porAbrir ? `Abre a ${aberturaStr}` : "+ Nova candidatura"}
                 </button>
               </div>
 
