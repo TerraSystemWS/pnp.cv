@@ -66,12 +66,14 @@ const Painel = ({ edicao }: { edicao: number }) => {
 
   const publicar = async (fase: "finalistas" | "resultados", sim: boolean) => {
     const nome = fase === "finalistas" ? "os finalistas" : "os vencedores"
+    const semNota = r.categorias.flatMap((c) => c.trabalhos).filter((t) => t.em_falta.length).length
+    const aviso = sim && semNota ? ` Atenção: ${semNota} trabalho${semNota === 1 ? "" : "s"} ainda sem as notas de todos os jurados.` : ""
     const texto = !sim
       ? "Deixam de aparecer no site até voltar a publicar."
       : fase === "finalistas"
       ? "Ficam logo visíveis em pnp.cv/vencedores."
       : "Ficam logo visíveis em pnp.cv/vencedores e o júri deixa de poder avaliar."
-    if (await confirmar(`${sim ? "Publicar" : "Retirar do site"} ${nome}?`, texto, sim ? "Publicar" : "Retirar")) {
+    if (await confirmar(`${sim ? "Publicar" : "Retirar do site"} ${nome}?`, texto + aviso, sim ? "Publicar" : "Retirar")) {
       executar(() => apiClient.post("/api/gestao/resultados/publicar", { fase, publicar: sim }, token()))
     }
   }
@@ -136,7 +138,7 @@ const Painel = ({ edicao }: { edicao: number }) => {
   const Publicacao = ({ fase, nome, em }: { fase: "finalistas" | "resultados"; nome: string; em: string | null }) => (
     <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "0.75rem", padding: "0.6rem 0" }}>
       <span><strong>{nome}</strong> <span className="gs-soft">{em ? `publicados a ${dataHora(em)}` : "por publicar"}</span></span>
-      {r.editavel && <button type="button" className={`gs-btn ${em ? "gs-btn-ghost" : ""}`} disabled={ocupado} onClick={() => publicar(fase, !em)}>{em ? "Retirar do site" : "Publicar"}</button>}
+      {r.editavel && <button type="button" className={`gs-btn ${em ? "gs-btn-ghost" : ""}`} disabled={ocupado || (!em && !r.votacao_encerrada)} onClick={() => publicar(fase, !em)}>{em ? "Retirar do site" : "Publicar"}</button>}
     </div>
   )
 
@@ -146,6 +148,7 @@ const Painel = ({ edicao }: { edicao: number }) => {
         <h2 className="gs-h2">Publicação</h2>
         <Publicacao fase="finalistas" nome="Finalistas" em={r.finalistas_publicados_em} />
         <Publicacao fase="resultados" nome="Vencedores" em={r.resultados_publicados_em} />
+        {r.editavel && !r.votacao_encerrada && <p style={{ margin: "0.5rem 0 0" }}>Só se pode publicar depois de a votação pública encerrar.</p>}
         <p className="gs-soft" style={{ margin: "0.5rem 0 0" }}>As médias, as notas e os nomes dos jurados nunca são publicados.</p>
       </section>
 
