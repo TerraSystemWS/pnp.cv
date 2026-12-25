@@ -1,3 +1,4 @@
+import Link from "next/link"
 import { useState, useRef, useEffect } from "react"
 import Head from "next/head"
 import { useRouter } from "next/router"
@@ -199,8 +200,8 @@ const Inscrever = ({ social, contato, edicao, navbar, inscricao }: Props) => {
         @media (max-width: 1180px) { .pnp-reminder { display: none; } }
       `}</style>
 
-      {/* ── Lembrete fixo (só ecrãs largos) ── */}
-      <div
+      {/* ── Lembrete fixo (só ecrãs largos, enquanto se pode editar) ── */}
+      {!readOnly && <div
         className="pnp-reminder"
         style={{
           position: "fixed",
@@ -222,7 +223,7 @@ const Inscrever = ({ social, contato, edicao, navbar, inscricao }: Props) => {
         <p style={{ fontFamily: FONT, fontSize: "0.858rem", color: INK_SOFT, margin: 0, lineHeight: 1.5 }}>
           Guarde cada passo antes de mudar de separador — os dados não são gravados automaticamente.
         </p>
-      </div>
+      </div>}
 
       {/* ── Hero ── */}
       <div style={{ background: BG_ALT, paddingTop: "6rem", paddingBottom: "2.5rem", textAlign: "center", borderBottom: `1px solid ${BORDER}` }}>
@@ -247,13 +248,21 @@ const Inscrever = ({ social, contato, edicao, navbar, inscricao }: Props) => {
           {estado === "aceite"
             ? "A candidatura já foi aceite pela organização e não pode ser alterada."
             : estado === "confirmada"
-            ? "A candidatura foi submetida e confirmada. Já não pode ser alterada."
+            ? "A candidatura foi submetida e confirmada. Já não pode ser alterada. O comprovativo envia-se na página de pagamento."
             : estado === "aguarda"
-            ? "A candidatura foi submetida e já não pode ser alterada. Falta confirmá-la no email."
+            ? "A candidatura foi submetida e já não pode ser alterada. Falta confirmá-la no email; o pagamento faz-se depois disso."
             : estado === "correcao"
             ? "A organização pediu uma correção. Altere o que for preciso e volte a submeter."
             : "Pode voltar a esta candidatura a qualquer momento em \"As minhas candidaturas\"."}
         </p>
+        {estado === "confirmada" && (
+          <Link
+            href="/inscricao/pagamento"
+            style={{ display: "inline-block", marginTop: "1.25rem", padding: "0.8rem 1.75rem", background: GOLD, color: "#fff", borderRadius: "100px", fontFamily: FONT, fontSize: "0.95rem", fontWeight: 700, textDecoration: "none" }}
+          >
+            Pagar e enviar comprovativo →
+          </Link>
+        )}
       </div>
 
       {/* ── Stepper ── */}
@@ -335,7 +344,8 @@ const Inscrever = ({ social, contato, edicao, navbar, inscricao }: Props) => {
             </p>
           </div>
 
-          {/* Step content */}
+          {/* Step content — fechada: os campos veem-se mas não se editam */}
+          <fieldset disabled={readOnly} style={{ border: 0, margin: 0, padding: 0, minWidth: 0 }}>
           {activeStep === 0 && (
             <FichaInscricaoForm
               ref={ref0}
@@ -374,6 +384,7 @@ const Inscrever = ({ social, contato, edicao, navbar, inscricao }: Props) => {
               onFilesUpdated={(files) => { setExistingFiles(files); markSaved(3) }}
             />
           )}
+          </fieldset>
 
           {/* Navigation */}
           <div style={{ marginTop: "3rem", paddingTop: "2rem", borderTop: `1px solid ${BORDER}` }}>

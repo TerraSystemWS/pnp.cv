@@ -81,7 +81,7 @@ const FichaInscricaoForm = forwardRef<FormHandle, Props>(
     return (
       <div>
         <style>{`
-          .pnp-fi-input { background:${BG}; border:1px solid ${BORDER}; color:${INK}; border-radius:8px; padding:0.72rem 1rem; width:100%; font-family:'DM Sans',sans-serif; font-size:0.92rem; outline:none; transition:border-color 0.2s; box-sizing:border-box; }
+          .pnp-fi-input { background:${BG}; border:1px solid ${BORDER}; color:${INK}; border-radius:8px; padding:0.72rem 1rem; width:100%; font-family:DM Sans,sans-serif; font-size:0.92rem; outline:none; transition:border-color 0.2s; box-sizing:border-box; }
           .pnp-fi-input:focus { border-color:${GOLD}; }
           .pnp-fi-input::placeholder { color:${INK_SOFT}88; }
           .pnp-fi-err { border-color:#c0392b !important; background:#c0392b0a !important; }

@@ -89,7 +89,7 @@ const EquipaForm = forwardRef<FormHandle, Props>(
     return (
       <div>
         <style>{`
-          .pnp-eq-input { background:${BG}; border:1px solid ${BORDER}; color:${INK}; border-radius:8px; padding:0.72rem 1rem; width:100%; font-family:'DM Sans',sans-serif; font-size:0.92rem; outline:none; transition:border-color 0.2s; box-sizing:border-box; }
+          .pnp-eq-input { background:${BG}; border:1px solid ${BORDER}; color:${INK}; border-radius:8px; padding:0.72rem 1rem; width:100%; font-family:DM Sans,sans-serif; font-size:0.92rem; outline:none; transition:border-color 0.2s; box-sizing:border-box; }
           .pnp-eq-input:focus { border-color:${GOLD}; }
           .pnp-eq-input::placeholder { color:${INK_SOFT}88; }
           .pnp-eq-err { border-color:#c0392b !important; background:#c0392b0a !important; }
@@ -97,7 +97,7 @@ const EquipaForm = forwardRef<FormHandle, Props>(
           @media (max-width: 600px) { .pnp-eq-row { grid-template-columns: 1fr auto; } .pnp-eq-row .pnp-eq-funcao { grid-column: 1; } }
           .pnp-eq-remove { background:none; border:1px solid ${BORDER}; color:${INK_SOFT}; border-radius:8px; width:40px; height:40px; cursor:pointer; font-size:1.1rem; transition:color 0.2s, border-color 0.2s; }
           .pnp-eq-remove:hover { color:#c0392b; border-color:#c0392b55; }
-          .pnp-eq-add { background:none; border:1px dashed ${GOLD}; color:${GOLD_DARK}; border-radius:100px; padding:8px 18px; font-family:'DM Sans',sans-serif; font-size:0.88rem; font-weight:700; cursor:pointer; transition:background 0.2s; }
+          .pnp-eq-add { background:none; border:1px dashed ${GOLD}; color:${GOLD_DARK}; border-radius:100px; padding:8px 18px; font-family:DM Sans,sans-serif; font-size:0.88rem; font-weight:700; cursor:pointer; transition:background 0.2s; }
           .pnp-eq-add:hover { background:${GOLD}14; }
         `}</style>
 
