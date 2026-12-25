@@ -8,6 +8,7 @@ import Head from "next/head"
 import { useRouter } from "next/router"
 import Swal from "sweetalert2"
 import { useFetchUser } from "../../lib/authContext"
+import { hasJuryAccess } from "../../lib/roles"
 import { useEffect, useState } from "react"
 import { GOLD, GOLD_DARK, INK, INK_SOFT, BG, BG_ALT, CARD, BORDER, FONT, FONT_IMPORT } from "../../lib/theme"
 import { getEstado, ESTADO_LABEL, diasRestantes, fimDoDia, inicioDoDia } from "../../lib/inscricaoStatus"
@@ -28,7 +29,8 @@ interface MinhaInscricao {
 }
 
 const Inscreve = ({ social, contato, edicao, navbar }: any) => {
-  const { user, loading } = useFetchUser()
+  const { user, role, loading } = useFetchUser()
+  const reservado = hasJuryAccess(role)
   const router = useRouter()
   const [minhas, setMinhas] = useState<MinhaInscricao[] | null>(null)
   const [creating, setCreating] = useState(false)
@@ -44,7 +46,7 @@ const Inscreve = ({ social, contato, edicao, navbar }: any) => {
   const aberturaStr = dataInicio ? fmt(dataInicio) : ""
 
   useEffect(() => {
-    if (loading || !user) return
+    if (loading || !user || reservado) return
     const jwt = getTokenFromLocalCookie()
     if (!jwt) return
     apiClient
@@ -54,7 +56,7 @@ const Inscreve = ({ social, contato, edicao, navbar }: any) => {
         console.error("Erro ao carregar candidaturas:", err)
         setMinhas([])
       })
-  }, [user, loading])
+  }, [user, loading, reservado])
 
   const novaCandidatura = async () => {
     const result = await Swal.fire({
@@ -344,6 +346,16 @@ const Inscreve = ({ social, contato, edicao, navbar }: any) => {
                   Criar conta →
                 </Link>
               </div>
+            </div>
+          ) : reservado ? (
+            <div className="pnp-card" style={{ transform: "none" }}>
+              <h3 className="pnp-card-title">Esta conta não pode candidatar trabalhos</h3>
+              <p className="pnp-card-desc">
+                As contas do júri e da organização não participam no concurso. Para candidatar um trabalho, use outra conta.
+              </p>
+              <Link href="/perfil" className="pnp-btn" style={{ display: "block", textAlign: "center", textDecoration: "none" }}>
+                Ir para o meu perfil →
+              </Link>
             </div>
           ) : (
             <div className="pnp-card" style={{ transform: "none" }}>
