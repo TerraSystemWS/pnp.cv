@@ -14,8 +14,9 @@ jobs:
           node-version: 20
           cache: yarn
       - run: yarn install --frozen-lockfile
-      - run: npx tsc --noEmit
-      - run: yarn test
       - run: yarn build
         env:
           NEXT_PUBLIC_STRAPI_URL: https://api.pnp.cv
+      # Depois do build, que cria o next-env.d.ts de que o tsc precisa.
+      - run: npx tsc --noEmit
+      - run: yarn test
