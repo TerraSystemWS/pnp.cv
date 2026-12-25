@@ -4,7 +4,7 @@ import { parseNavbar } from "../../lib/parseNavbar"
 import Link from "next/link"
 import Head from "next/head"
 import { useFetchUser } from "../../lib/authContext"
-import { formatDateTime } from "../../lib/utils"
+import { formatData, resumoHtml } from "../../lib/utils"
 import { getStrapiMedia } from "../../lib/utils"
 import { useState } from "react"
 import { GOLD, GOLD_DARK, GOLD_BRIGHT, INK, INK_SOFT, BG, BG_ALT, CARD, BORDER, FONT, FONT_IMPORT } from "../../lib/theme"
@@ -86,13 +86,13 @@ const PostList = ({ social, contato, posts, navbar }: any) => {
                         {/* Content */}
                         <div style={{ padding: "1.5rem", flex: 1 }}>
                           <p style={{ fontFamily: FONT, fontSize: "0.825rem", letterSpacing: "0.04em", textTransform: "uppercase", fontWeight: 700, color: GOLD_DARK, marginBottom: "0.6rem" }}>
-                            {formatDateTime(post.attributes.publishedAt)}
+                            {formatData(post.attributes.publishedAt)}
                           </p>
                           <h2 style={{ fontFamily: FONT, fontSize: "1.375rem", fontWeight: 700, color: hovMain === i ? GOLD_DARK : INK, marginBottom: "0.75rem", lineHeight: 1.3, transition: "color 0.25s" }}>
                             {post.attributes.Titulo}
                           </h2>
                           <p style={{ fontFamily: FONT, fontSize: "0.968rem", color: INK_SOFT, lineHeight: 1.6, marginBottom: "1rem" }}>
-                            <span dangerouslySetInnerHTML={{ __html: (post.attributes.descricao ?? "").substring(0, 180) }} />
+                            {resumoHtml(post.attributes.descricao)}
                           </p>
                           <span style={{ fontFamily: FONT, fontSize: "0.88rem", fontWeight: 700, color: GOLD_DARK, borderBottom: `1px solid ${GOLD}`, paddingBottom: "2px" }}>
                             Ler mais →
@@ -120,7 +120,7 @@ const PostList = ({ social, contato, posts, navbar }: any) => {
                         paddingLeft: hovSide === i ? "8px" : "0",
                       }}>
                         <p style={{ fontFamily: FONT, fontSize: "0.825rem", letterSpacing: "0.04em", textTransform: "uppercase", fontWeight: 700, color: INK_SOFT, marginBottom: "0.4rem" }}>
-                          {formatDateTime(post.attributes.publishedAt)}
+                          {formatData(post.attributes.publishedAt)}
                         </p>
                         <h4 style={{ fontFamily: FONT, fontSize: "1.078rem", fontWeight: 700, color: hovSide === i ? GOLD_DARK : INK, lineHeight: 1.35, marginBottom: "0.3rem", transition: "color 0.2s" }}>
                           {post.attributes.Titulo}
@@ -156,7 +156,7 @@ const PostList = ({ social, contato, posts, navbar }: any) => {
                         {imgUrl && <img src={imgUrl} alt={post.attributes.Titulo} style={{ width: "100%", height: "160px", objectFit: "cover" }} />}
                         <div style={{ padding: "1.25rem" }}>
                           <p style={{ fontFamily: FONT, fontSize: "0.825rem", letterSpacing: "0.04em", textTransform: "uppercase", fontWeight: 700, color: INK_SOFT, marginBottom: "0.5rem" }}>
-                            {formatDateTime(post.attributes.publishedAt)}
+                            {formatData(post.attributes.publishedAt)}
                           </p>
                           <h3 style={{ fontFamily: FONT, fontSize: "1.155rem", fontWeight: 700, color: INK, lineHeight: 1.35, marginBottom: "0.5rem" }}>
                             {post.attributes.Titulo}

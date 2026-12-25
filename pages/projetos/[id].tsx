@@ -7,8 +7,9 @@ import { useState, useEffect } from "react"
 import Swal from "sweetalert2"
 const qs = require("qs")
 import { useFetchUser } from "../../lib/authContext"
-import { getTokenFromLocalCookie, getIdFromLocalCookie, openLogin } from "../../lib/auth"
+import { getTokenFromLocalCookie, openLogin } from "../../lib/auth"
 import { estadoVotacao, dataVotacao } from "../../lib/votacao"
+import { DISTINCAO, TipoDistincao, Vencedores } from "../../lib/juri"
 import { hasJuryAccess, isJurado } from "../../lib/roles"
 import JSConfetti from "js-confetti"
 import Votacao from "../../components/Votacao"
@@ -114,10 +115,9 @@ const FileAccordion = ({ items, onPreview }: { items: FileItem[]; onPreview: (im
   )
 }
 
-const VpublicaDetalhes = ({ edicoes, social, contato, inscricao, navbar }: any) => {
+const VpublicaDetalhes = ({ edicoes, social, contato, inscricao, navbar, distincoes = [] }: any) => {
   const { user, role, loading } = useFetchUser()
   const isJury = hasJuryAccess(role)
-  const [nhaId, setNhaId] = useState<string | null>(null)
   const [lightboxImage, setLightboxImage] = useState<{ url: string; title: string } | null>(null)
   // Voto do utilizador: null = ainda a carregar / sem sessão.
   const [meuVoto, setMeuVoto] = useState<{ voted: boolean; inscricaoId: number | null } | null>(null)
@@ -126,10 +126,6 @@ const VpublicaDetalhes = ({ edicoes, social, contato, inscricao, navbar }: any) 
   // (não vêm na resposta pública do servidor).
   const [ficha, setFicha] = useState<any>(null)
   const [privateFiles, setPrivateFiles] = useState<any[]>([])
-
-  useEffect(() => {
-    getIdFromLocalCookie()?.then((id) => setNhaId(id ?? null))
-  }, [])
 
   useEffect(() => {
     const jwt = getTokenFromLocalCookie()
@@ -234,6 +230,15 @@ const VpublicaDetalhes = ({ edicoes, social, contato, inscricao, navbar }: any) 
             Concorrente da {projetoEdicaoNum ?? edicaoNum}ª edição
           </p>
         )}
+        {distincoes.length > 0 && (
+          <div style={{ display: "flex", justifyContent: "center", flexWrap: "wrap", gap: "0.5rem", marginTop: "1rem" }}>
+            {distincoes.map((tipo: TipoDistincao) => (
+              <Link key={tipo} href={`/vencedores?edicao=${projetoEdicaoNum}`} style={{ fontFamily: FONT, fontSize: "0.9rem", fontWeight: 700, color: INK, background: tipo === "finalista" ? CARD : GOLD, border: `1px solid ${GOLD}`, borderRadius: "100px", padding: "6px 18px", textDecoration: "none" }}>
+                {DISTINCAO[tipo]}
+              </Link>
+            ))}
+          </div>
+        )}
       </div>
 
       {/* ── Content ── */}
@@ -333,12 +338,7 @@ const VpublicaDetalhes = ({ edicoes, social, contato, inscricao, navbar }: any) 
               <p style={{ fontFamily: FONT, fontSize: "0.968rem", color: INK_SOFT, marginBottom: "1.25rem" }}>
                 Categoria: <strong style={{ color: INK, fontWeight: 700 }}>{attr.categoria}</strong>
               </p>
-              <Votacao
-                edicaoId={edicoes?.data?.[0]?.id}
-                inscricaoId={inscricao.data.id}
-                userId={nhaId}
-                encerrada={!edicaoAtiva}
-              />
+              {projetoEdicaoNum && <Votacao edicao={projetoEdicaoNum} inscricaoId={inscricao.data.id} />}
             </SectionPanel>
           )}
 
@@ -433,8 +433,18 @@ export async function getServerSideProps({ query }: any) {
     return null
   })
 
+  // Distinções já publicadas (só o que a organização tornou público).
+  const numero = inscritos?.data?.attributes?.edicoes?.data?.attributes?.N_Edicao
+  const vencedores: Vencedores | null = numero
+    ? await fetcher(`${api_link}/api/vencedores?edicao=${numero}`).then((r: any) => r.data).catch(() => null)
+    : null
+  const meus = (vencedores?.distincoes ?? []).filter((d) => d.id === inscritos.data.id).map((d) => d.tipo)
+  // "Finalista" só interessa enquanto não houver distinção maior.
+  const distincoes = meus.length > 1 ? meus.filter((t) => t !== "finalista") : meus
+
   return {
     props: {
+      distincoes,
       edicoes:    edicoes ?? null,
       social:     parseNavbar(menus, "redes-social"),
       contato:    contato ?? null,

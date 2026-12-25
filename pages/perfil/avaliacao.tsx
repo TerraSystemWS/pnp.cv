@@ -1,270 +1,133 @@
-import Layout from "../../components/Layout"
-import { fetcher } from "../../lib/api"
-import { fetchAll } from "../../lib/fetchAll"
-import { parseNavbar } from "../../lib/parseNavbar"
 import Link from "next/link"
-import Head from "next/head"
-import { useFetchUser } from "../../lib/authContext"
-import { getAvaliacaos } from "../../lib/utils"
-import { useState, useEffect } from "react"
-import qs from "qs"
 import { useRouter } from "next/router"
-import UserProfileCard from "../../components/custom/sidemenu"
+import { useCallback, useEffect, useState } from "react"
+import Swal from "sweetalert2"
+import GestaoShell from "../../components/Gestao/GestaoShell"
 import EdicaoPicker from "../../components/custom/EdicaoPicker"
-import { getIdFromLocalCookie, getTokenFromLocalCookie } from "../../lib/auth"
-import { isJurado } from "../../lib/roles"
+import { apiClient, ApiError } from "../../lib/api"
+import { getTokenFromLocalCookie } from "../../lib/auth"
 import { getEdicoesDisponiveis, resolveEdicaoSelecionada } from "../../lib/edicoes"
-import { GOLD, GOLD_DARK, INK, INK_SOFT, BG, BG_ALT, CARD, BORDER, FONT, FONT_IMPORT } from "../../lib/theme"
+import { PainelJuri, TipoAvaliacao, TrabalhoJuri, avaliacaoDe, formatMedia } from "../../lib/juri"
+import { getLayoutProps } from "../../lib/layoutProps"
+import { isJurado } from "../../lib/roles"
+import { BORDER, GOLD } from "../../lib/theme"
 
-const NOTA_COLORS: Record<string, string> = {
-  insuficiente: "#a13b34",
-  Insuficiente: "#a13b34",
-  Suficiente: "#93691a",
-  Bom: "#2f5a85",
-  Excelente: "#316647",
-}
+const Painel = ({ edicao }: { edicao: number }) => {
+  const [p, setP] = useState<PainelJuri | null>(null)
+  const [erro, setErro] = useState(false)
 
-const api_link = process.env.NEXT_PUBLIC_STRAPI_URL
-
-const Avaliacao = ({
-  edicoes,
-  social,
-  contato,
-  navbar,
-  inscritos,
-  edicoesDisponiveis,
-  edicaoSelecionada,
-}: any) => {
-  const { user, role, loading } = useFetchUser()
-  const router = useRouter()
-
-  // Estado para armazenar o userId
-  const [userId, setUserId] = useState<string | null>(null)
-  const [avaliacoes, setAvaliacoes] = useState<any[]>([])
-
-  // Recupera o userId quando o componente for montado
-  useEffect(() => {
-    const fetchUserId = async () => {
-      const id = await getIdFromLocalCookie()
-      setUserId(id ?? null)
+  const carregar = useCallback(async () => {
+    try {
+      const res = await apiClient.getWithAuth(`/api/juri/painel?edicao=${edicao}`, getTokenFromLocalCookie() ?? "")
+      setP(res.data)
+      setErro(false)
+    } catch (err) {
+      console.error("Erro ao carregar o painel do júri:", err)
+      setErro(true)
     }
+  }, [edicao])
 
-    fetchUserId()
-  }, []) // O useEffect é executado uma vez quando o componente é montado
+  useEffect(() => { carregar() }, [carregar])
 
-  // Verifica se o usuário está logado e redireciona para a home caso contrário
-  useEffect(() => {
-    if (!loading && !user) {
-      router.push("/")
+  if (erro) return <div className="gs-erro" role="alert">Não foi possível carregar os trabalhos. Atualize a página para tentar de novo.</div>
+  if (!p) return <p className="gs-soft">A carregar…</p>
+
+  const conflito = (categoria: string) => p.conflitos.find((c) => c.categoria === categoria)
+  const categorias = Array.from(new Set(p.trabalhos.map((t) => t.categoria))).sort((a, b) => a.localeCompare(b, "pt"))
+  const porAvaliar = p.trabalhos.filter((t) => t.criterios && !conflito(t.categoria) && !avaliacaoDe(p, t, "categoria")).length
+
+  const declarar = async (categoria: string) => {
+    const r = await Swal.fire({
+      title: "Declarar conflito de interesses",
+      text: `Deixa de avaliar a categoria ${categoria}, e as notas que já lhe deu deixam de contar. Só a organização pode anular.`,
+      input: "textarea",
+      inputLabel: "Qual é o conflito?",
+      inputAttributes: { maxlength: "2000" },
+      inputValidator: (v) => (v.trim() ? null : "Explique o conflito."),
+      showCancelButton: true,
+      confirmButtonText: "Declarar conflito",
+      cancelButtonText: "Cancelar",
+      confirmButtonColor: "#c0392b",
+    })
+    if (!r.isConfirmed) return
+    try {
+      await apiClient.post("/api/juri/conflitos", { categoria, motivo: r.value }, getTokenFromLocalCookie() ?? "")
+      await carregar()
+    } catch (err) {
+      Swal.fire({ icon: "error", title: "Não foi possível", text: err instanceof ApiError ? err.message : "Tente novamente.", confirmButtonColor: GOLD })
     }
-  }, [user, loading, router])
+  }
 
-  // Só jurados podem avaliar projetos
-  useEffect(() => {
-    if (!loading && user && !isJurado(role)) {
-      router.push("/perfil")
-    }
-  }, [user, role, loading, router])
-
-  // Fetch de avaliações baseado em inscrições e userId
-  useEffect(() => {
-    if (userId && inscritos.length > 0) {
-      const fetchAvaliacoes = async () => {
-        const results = await Promise.allSettled(
-          inscritos.map(async (inscricao: any) => {
-            const avaliacao = await getAvaliacaos(
-              inscricao.id,
-              getTokenFromLocalCookie()
-            )
-            return {
-              inscricaoId: inscricao.id,
-              avaliacao: avaliacao || null,
-            }
-          })
-        )
-        // Promise.allSettled devolve { status, value }, não o valor resolvido
-        // direto — guardar `results` sem desembrulhar fazia o .find() abaixo
-        // nunca achar `inscricaoId` (fica dentro de `.value`), então TODO
-        // projeto aparecia como "Ainda não foi avaliado", mesmo já avaliado.
-        setAvaliacoes(
-          results
-            .filter((r): r is PromiseFulfilledResult<any> => r.status === "fulfilled")
-            .map((r) => r.value)
-        )
-      }
-      fetchAvaliacoes()
-    }
-  }, [userId, inscritos]) // Recarregar as avaliações quando userId ou inscritos mudarem
-
-  const edicaoMaisRecente = edicoes[0]?.attributes
+  const linha = (t: TrabalhoJuri, tipo: TipoAvaliacao) => {
+    const a = avaliacaoDe(p, t, tipo)
+    return (
+      <div key={t.id} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "1rem", padding: "0.7rem 0", borderTop: `1px solid ${BORDER}` }}>
+        <Link href={`/projetos/${t.id}`} className="gs-link" style={{ overflowWrap: "anywhere" }}>{t.nome_projeto}</Link>
+        {a ? (
+          <span className="gs-badge gs-badge-ok">{a.media === null ? a.notas : formatMedia(a.media)}</span>
+        ) : conflito(t.categoria) ? (
+          <span className="gs-badge">Impedido</span>
+        ) : (
+          <span className={`gs-badge ${p.aberta ? "gs-badge-alerta" : ""}`}>{p.aberta ? "Por avaliar" : "Não avaliado"}</span>
+        )}
+      </div>
+    )
+  }
 
   return (
-    <Layout rsocial={social} contato={contato} navbar={navbar} user={user}>
-      <Head>
-        <title>Avaliar Projetos - Prémio Nacional De Publicidade</title>
-        <meta name="description" content="Área de avaliação de projetos concorrentes ao Prémio Nacional de Publicidade" />
-      </Head>
+    <>
+      <p className="gs-soft" style={{ margin: "0 0 1.25rem", fontSize: "0.95rem" }}>
+        {!p.aberta
+          ? `A avaliação da ${p.edicao}ª edição está encerrada. Os trabalhos ficam disponíveis só para consulta.`
+          : porAvaliar
+          ? `Falta avaliar ${porAvaliar} trabalho${porAvaliar === 1 ? "" : "s"}. Se participou num trabalho, declare o conflito antes de avaliar essa categoria.`
+          : p.trabalhos.length
+          ? "Já avaliou todos os trabalhos. Obrigado!"
+          : "Ainda não há trabalhos aceites para avaliar."}
+      </p>
 
-      <style>{`
-        ${FONT_IMPORT}
-        @keyframes fadeUp { from { opacity:0; transform:translateY(24px); } to { opacity:1; transform:translateY(0); } }
+      {p.grande_premio.length > 0 && (
+        <section className="gs-card" style={{ marginBottom: "1rem", borderColor: GOLD }}>
+          <h2 className="gs-h2">Grande Prémio Palmeira</h2>
+          <p className="gs-soft" style={{ margin: "0 0 0.75rem" }}>Escolhido entre os vencedores das categorias. A nota dá-se na página de cada trabalho.</p>
+          {p.grande_premio.map((t) => linha(t, "grande_premio"))}
+        </section>
+      )}
 
-        .av-card { background: ${CARD}; border: 1px solid ${BORDER}; border-radius: 14px; padding: 1.5rem; width: 260px; transition: border-color 0.25s, transform 0.25s, box-shadow 0.25s; text-decoration: none; display: block; }
-        .av-card:hover { border-color: ${GOLD}; transform: translateY(-4px); box-shadow: 0 10px 26px rgba(36,31,15,0.1); }
-      `}</style>
+      {categorias.map((categoria) => {
+        const c = conflito(categoria)
+        return (
+          <section key={categoria} className="gs-card" style={{ marginBottom: "1rem" }}>
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", flexWrap: "wrap", gap: "0.5rem" }}>
+              <h2 className="gs-h2">{categoria}</h2>
+              {p.aberta && !c && (
+                <button type="button" onClick={() => declarar(categoria)} style={{ background: "none", border: "none", padding: 0, font: "inherit", fontSize: "0.84rem", textDecoration: "underline", cursor: "pointer" }}>
+                  Declarar conflito de interesses
+                </button>
+              )}
+            </div>
+            {c && <p className="gs-soft" style={{ margin: "0 0 0.75rem", whiteSpace: "pre-line" }}>Declarou conflito: {c.motivo}</p>}
+            {p.trabalhos.filter((t) => t.categoria === categoria).map((t) => linha(t, "categoria"))}
+          </section>
+        )
+      })}
+    </>
+  )
+}
 
-      {/* Hero */}
-      <div style={{ background: BG_ALT, paddingTop: "6rem", paddingBottom: "3rem", textAlign: "center", borderBottom: `1px solid ${BORDER}` }}>
-        <p style={{ fontFamily: FONT, fontSize: "0.88rem", letterSpacing: "0.08em", textTransform: "uppercase", fontWeight: 700, color: GOLD_DARK, marginBottom: "1rem", animation: "fadeUp 0.6s ease both" }}>
-          Prémio Nacional de Publicidade
-        </p>
-        <h1 style={{ fontFamily: FONT, fontSize: "clamp(2.42rem,6vw,3.74rem)", fontWeight: 700, color: INK, margin: 0, animation: "fadeUp 0.7s ease 0.1s both" }}>
-          Avaliar Projetos
-        </h1>
-        <p style={{ fontFamily: FONT, fontSize: "1.1rem", color: INK_SOFT, marginTop: "1rem", animation: "fadeUp 0.8s ease 0.2s both" }}>
-          {edicaoMaisRecente ? `Projetos concorrentes à ${edicaoMaisRecente.N_Edicao}ª edição` : "Sem edições disponíveis no momento"}
-        </p>
-      </div>
-
-      <div style={{ background: BG, padding: "3rem 2rem 6rem", fontFamily: FONT }}>
-        <div className="grid grid-cols-4 md:grid-cols-12 gap-6" style={{ maxWidth: "1200px", margin: "0 auto" }}>
-          <UserProfileCard user={user} role={role} />
-
-          <div className="col-span-4 md:col-span-9">
-            <EdicaoPicker
-              edicoes={edicoesDisponiveis}
-              selecionada={edicaoSelecionada}
-              basePath="/perfil/avaliacao"
-              variant="inline"
-            />
-
-            {/* Só a edição mais recente se avalia; as anteriores ficam só para consulta. */}
-            {edicaoSelecionada !== edicoesDisponiveis?.[0] && (
-              <div style={{ margin: "0 0 1.5rem", padding: "0.85rem 1.25rem", background: BG_ALT, border: `1px solid ${BORDER}`, borderRadius: "8px", color: INK_SOFT, fontSize: "0.95rem" }}>
-                A avaliação da {edicaoSelecionada}ª edição está encerrada — os projetos ficam disponíveis só para consulta.
-              </div>
-            )}
-
-            {!edicaoMaisRecente ? (
-              <p style={{ color: INK_SOFT, textAlign: "center", padding: "3rem 0" }}>
-                Não há edições de concursos disponíveis no momento.
-              </p>
-            ) : (
-              edicaoMaisRecente.categoria.map((categoria: any) => {
-                const inscricoesCategoria = inscritos.filter(
-                  (inscricao: any) => inscricao.attributes.categoria === categoria.titulo
-                )
-
-                return (
-                  <div key={categoria.id} style={{ marginBottom: "3rem" }}>
-                    <div style={{ display: "flex", alignItems: "center", gap: "1.5rem", marginBottom: "1.5rem" }}>
-                      <h2 style={{ fontSize: "1.1rem", fontWeight: 700, color: GOLD_DARK, letterSpacing: "0.05em", textTransform: "uppercase", whiteSpace: "nowrap", margin: 0 }}>
-                        {categoria.titulo}
-                      </h2>
-                      <div style={{ flex: 1, height: "1px", background: BORDER }} />
-                    </div>
-
-                    {inscricoesCategoria.length > 0 ? (
-                      <div style={{ display: "flex", flexWrap: "wrap", gap: "1.1rem" }}>
-                        {inscricoesCategoria.map((inscricao: any) => {
-                          const avaliacao = avaliacoes.find(
-                            (a) => a.inscricaoId === inscricao.id
-                          )?.avaliacao
-                          const notaColor = avaliacao ? (NOTA_COLORS[avaliacao.notas] ?? GOLD_DARK) : null
-
-                          return (
-                            <Link key={inscricao.id} href={`/projetos/${inscricao.id}`} className="av-card">
-                              <h4 style={{ fontSize: "1.05rem", fontWeight: 700, color: INK, margin: "0 0 0.85rem", lineHeight: 1.3 }}>
-                                {inscricao.attributes.nome_projeto}
-                              </h4>
-
-                              {avaliacao ? (
-                                <div>
-                                  <span style={{
-                                    display: "inline-block", fontSize: "0.76rem", fontWeight: 700,
-                                    letterSpacing: "0.03em", textTransform: "uppercase",
-                                    color: "#fff", background: notaColor ?? GOLD_DARK,
-                                    borderRadius: "100px", padding: "3px 11px", marginBottom: "0.5rem",
-                                  }}>
-                                    {avaliacao.notas.charAt(0).toUpperCase() + avaliacao.notas.slice(1)}
-                                  </span>
-                                  {avaliacao.comentario && (
-                                    <p style={{ fontSize: "0.82rem", color: INK_SOFT, margin: 0 }}>{avaliacao.comentario}</p>
-                                  )}
-                                </div>
-                              ) : (
-                                <span style={{ fontSize: "0.82rem", fontWeight: 600, color: GOLD_DARK }}>
-                                  Ainda não foi avaliado
-                                </span>
-                              )}
-                            </Link>
-                          )
-                        })}
-                      </div>
-                    ) : (
-                      <p style={{ color: INK_SOFT, fontSize: "0.9rem" }}>Nenhuma inscrição encontrada para esta categoria.</p>
-                    )}
-                  </div>
-                )
-              })
-            )}
-          </div>
-        </div>
-      </div>
-    </Layout>
+const Avaliacao = ({ social, contato, navbar, edicoesDisponiveis }: any) => {
+  const edicao = resolveEdicaoSelecionada(useRouter().query.edicao, edicoesDisponiveis)
+  return (
+    <GestaoShell social={social} contato={contato} navbar={navbar} title="Avaliar Projetos" subtitle={edicao ? `${edicao}ª edição` : undefined} acesso={isJurado}>
+      <EdicaoPicker edicoes={edicoesDisponiveis} selecionada={edicao} basePath="/perfil/avaliacao" variant="inline" />
+      {edicao ? <Painel key={edicao} edicao={edicao} /> : <p className="gs-soft">Não há edições disponíveis.</p>}
+    </GestaoShell>
   )
 }
 
 export default Avaliacao
 
-export async function getServerSideProps({ query }: any) {
-  try {
-    const edicoesDisponiveis = await getEdicoesDisponiveis()
-    const edicaoSelecionada = resolveEdicaoSelecionada(query.edicao, edicoesDisponiveis)
-
-    const edicaoQuery = qs.stringify(
-      { filters: { N_Edicao: { $eq: edicaoSelecionada } } },
-      { encodeValuesOnly: true }
-    )
-    const inscritosQuery = { filters: { edicoes: { N_Edicao: { $eq: edicaoSelecionada } } }, populate: "*" }
-
-    const results = await Promise.allSettled([
-      fetcher(
-        `${api_link}/api/edicoes?populate[categoria][fields]=titulo,id&${edicaoQuery}`
-      ),
-      fetcher(`${api_link}/api/contato`),
-      fetcher(`${api_link}/api/menus?populate=deep`),
-      fetchAll("/api/inscricoes", inscritosQuery),
-    ])
-    const [edicoes, contato, menus, inscritos] = results.map((r: any) => {
-      if (r.status === "fulfilled") return r.value
-      console.error("Endpoint failed:", r.reason)
-      return null
-    })
-
-    return {
-      props: {
-        edicoes: edicoes?.data ?? [],
-        edicoesDisponiveis,
-        edicaoSelecionada,
-        social: parseNavbar(menus, "redes-social"),
-        contato: contato ?? null,
-        navbar: parseNavbar(menus, "menus"),
-        inscritos: inscritos?.data ?? [],
-      },
-    }
-  } catch (error) {
-    console.error("Error fetching server-side data:", error)
-    return {
-      props: {
-        edicoes: [],
-        edicoesDisponiveis: [],
-        edicaoSelecionada: null,
-        social: [],
-        contato: {},
-        navbar: [],
-        inscritos: [],
-      },
-    }
-  }
+export async function getServerSideProps() {
+  const [layout, edicoesDisponiveis] = await Promise.all([getLayoutProps(), getEdicoesDisponiveis()])
+  return { props: { ...layout, edicoesDisponiveis } }
 }

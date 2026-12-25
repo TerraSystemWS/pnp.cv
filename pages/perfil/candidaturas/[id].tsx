@@ -4,7 +4,7 @@ import Swal from "sweetalert2"
 import GestaoShell from "../../../components/Gestao/GestaoShell"
 import { apiClient, ApiError, getStrapiURL } from "../../../lib/api"
 import { getTokenFromLocalCookie } from "../../../lib/auth"
-import { ACOES, CandidaturaResumo, ESTADO_GESTAO, PAGAMENTO_GESTAO, dataHora, escudos } from "../../../lib/gestao"
+import { ACOES, CandidaturaResumo, ESTADO_GESTAO, PAGAMENTO_GESTAO, dataHora, descreverAcao, escudos } from "../../../lib/gestao"
 import { getLayoutProps } from "../../../lib/layoutProps"
 import { BORDER, GOLD } from "../../../lib/theme"
 
@@ -222,7 +222,7 @@ const Ficha = ({ id }: { id: string }) => {
       <Cartao titulo="Histórico">
         {c.historico.length ? c.historico.map((h) => (
           <div key={h.id} style={{ padding: "0.55rem 0", borderBottom: `1px solid ${BORDER}` }}>
-            <div><strong>{h.autor}</strong> · {ACOES[h.acao]?.feito ?? h.acao}</div>
+            <div><strong>{h.autor}</strong> · {descreverAcao(h.acao)}</div>
             <div className="gs-soft">{dataHora(h.em)}</div>
             {h.motivo && <div style={{ whiteSpace: "pre-line", overflowWrap: "anywhere" }}>{h.motivo}</div>}
           </div>

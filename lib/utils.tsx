@@ -24,15 +24,23 @@ export function getStrapiImageUrl(
   return getStrapiMedia(attributes.url ?? null)
 }
 
-export const formatDateTime = (dateTimeString: string): string => {
-  const date = new Date(dateTimeString)
-  const hours = String(date.getHours()).padStart(2, "0")
-  const minutes = String(date.getMinutes()).padStart(2, "0")
-  const day = String(date.getDate()).padStart(2, "0")
-  const month = String(date.getMonth() + 1).padStart(2, "0")
-  const year = date.getFullYear()
+// "20 de dezembro de 2026", sempre no dia de Cabo Verde (igual no servidor e no browser).
+export const formatData = (value: string): string =>
+  new Date(value).toLocaleDateString("pt-PT", { day: "numeric", month: "long", year: "numeric", timeZone: "Atlantic/Cape_Verde" })
 
-  return `${hours}:${minutes} ${day}-${month}-${year}`
+// Início do texto de um campo HTML do painel, sem etiquetas.
+export function resumoHtml(html: string | null | undefined, max = 180): string {
+  const texto = String(html ?? "")
+    .replace(/<[^>]*>/g, " ")
+    .replace(/&nbsp;/g, " ")
+    .replace(/&amp;/g, "&")
+    .replace(/&lt;/g, "<")
+    .replace(/&gt;/g, ">")
+    .replace(/&quot;/g, '"')
+    .replace(/&#39;/g, "'")
+    .replace(/\s+/g, " ")
+    .trim()
+  return texto.length > max ? `${texto.slice(0, max).replace(/\s+\S*$/, "")}…` : texto
 }
 
 export async function verificarEmail(email: string): Promise<unknown | null> {
@@ -43,26 +51,6 @@ export async function verificarEmail(email: string): Promise<unknown | null> {
     return data.data ?? null
   } catch (error) {
     console.error("Erro na verificação de email:", error)
-    return null
-  }
-}
-
-// Avaliação do próprio jurado a este trabalho — o servidor só lhe devolve as suas.
-export async function getAvaliacaos(inscricaoId: number, jwt?: string) {
-  try {
-    const path = `/api/avaliacaos?filters[inscricoe][id][$eq]=${inscricaoId}&pagination[pageSize]=1`
-    const data = jwt ? await apiClient.getWithAuth(path, jwt) : await apiClient.get(path)
-
-    const avaliacao = data.data?.[0]
-    if (!avaliacao) return null
-
-    return {
-      sim: true,
-      notas: avaliacao.attributes.notas,
-      comentario: avaliacao.attributes.comentario,
-    }
-  } catch (error) {
-    console.error("Erro na requisição:", error)
     return null
   }
 }

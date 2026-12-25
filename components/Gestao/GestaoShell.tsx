@@ -13,21 +13,22 @@ interface Props {
   navbar: any
   title: string
   subtitle?: string
+  acesso?: (role?: string | null) => boolean
   children: ReactNode
 }
 
-// Moldura das páginas de gestão: só para o papel "responsavel" (EME). O
-// conteúdo só é montado depois de confirmado o papel.
-export default function GestaoShell({ social, contato, navbar, title, subtitle, children }: Props) {
+// Moldura das páginas da área reservada: por omissão só para o papel
+// "responsavel" (EME); `acesso` muda a regra. O conteúdo só é montado depois de confirmado o papel.
+export default function GestaoShell({ social, contato, navbar, title, subtitle, acesso = isResponsavel, children }: Props) {
   const { user, role, loading } = useFetchUser()
   const router = useRouter()
-  const permitido = !loading && !!user && isResponsavel(role)
+  const permitido = !loading && !!user && acesso(role)
 
   useEffect(() => {
     if (loading) return
     if (!user) router.push("/")
-    else if (!isResponsavel(role)) router.push("/perfil")
-  }, [user, role, loading, router])
+    else if (!acesso(role)) router.push("/perfil")
+  }, [user, role, loading, router, acesso])
 
   if (!permitido) return null
 

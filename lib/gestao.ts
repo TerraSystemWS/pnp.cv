@@ -87,6 +87,21 @@ export const ACOES: Record<string, AcaoInfo> = {
   },
 }
 
+// Distinções registadas em Perfil > Resultados do Júri, para o histórico.
+const DISTINCOES: Record<string, string> = {
+  finalista: "Finalista",
+  mencao_honrosa: "Menção honrosa",
+  vencedor: "Vencedor",
+  grande_premio: "Grande Prémio",
+  premio_publico: "Prémio Público",
+}
+
+export function descreverAcao(acao: string): string {
+  if (ACOES[acao]) return ACOES[acao].feito
+  const [, verbo, tipo] = /^(atribuir|retirar)-(.+)$/.exec(acao) ?? []
+  return DISTINCOES[tipo] ? `${verbo === "atribuir" ? "Atribuiu" : "Retirou"}: ${DISTINCOES[tipo]}` : acao
+}
+
 // 15000 → 15.000$00
 export const escudos = (v: number) =>
   `${v < 0 ? "−" : ""}${String(Math.abs(v)).replace(/\B(?=(\d{3})+(?!\d))/g, ".")}$00`

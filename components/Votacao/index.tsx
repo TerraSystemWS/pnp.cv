@@ -1,272 +1,140 @@
-import { useForm, SubmitHandler } from "react-hook-form"
-import { useState, useEffect } from "react"
-import JSConfetti from "js-confetti"
+import { useCallback, useEffect, useState } from "react"
 import Swal from "sweetalert2"
-// import Votacao from "../../components/Votacao"
+import { apiClient, ApiError } from "../../lib/api"
 import { getTokenFromLocalCookie } from "../../lib/auth"
-import { getAvaliacaos } from "../../lib/utils"
+import { AvaliacaoPropria, Criterio, ESCALA, PainelJuri, TipoAvaliacao, TrabalhoJuri, avaliacaoDe, formatMedia, mediaPonderada } from "../../lib/juri"
+import { GOLD, INK, INK_SOFT, BG, BG_ALT, CARD, BORDER, FONT } from "../../lib/theme"
 
-interface FormValues {
-  criteria1: string
-}
+const caixa = { fontFamily: FONT, color: INK, background: CARD, border: `1px solid ${BORDER}`, borderRadius: "14px", padding: "1.5rem", marginBottom: "1rem" }
+const suave = { color: INK_SOFT, fontSize: "0.9rem", margin: 0 }
 
-const getBackgroundColor = (nota: any) => {
-  switch (nota?.toLowerCase()) {
-    case "insuficiente":
-      return "bg-red-400"
-    case "suficiente":
-      return "bg-yellow-400"
-    case "bom":
-      return "bg-blue-400"
-    default:
-      return "bg-green-400"
-  }
-}
+const Feita = ({ a }: { a: AvaliacaoPropria }) => (
+  <div style={caixa}>
+    <p style={{ margin: "0 0 0.9rem", fontSize: "1.1rem" }}>
+      A sua nota: <strong>{a.media === null ? a.notas : formatMedia(a.media)}</strong>
+    </p>
+    {(a.criterios ?? []).map((c) => (
+      <div key={c.nome} style={{ display: "flex", justifyContent: "space-between", gap: "1rem", padding: "0.35rem 0", borderTop: `1px solid ${BORDER}` }}>
+        <span>{c.nome} <span style={suave}>({c.peso}%)</span></span>
+        <strong>{c.nota}</strong>
+      </div>
+    ))}
+    {a.criterios && a.comentario && <p style={{ margin: "0.9rem 0 0", whiteSpace: "pre-line", overflowWrap: "anywhere" }}>{a.comentario}</p>}
+  </div>
+)
 
-const api_link = process.env.NEXT_PUBLIC_STRAPI_URL
+const Formulario = ({ trabalho, tipo, criterios, onFeito }: { trabalho: TrabalhoJuri; tipo: TipoAvaliacao; criterios: Criterio[]; onFeito: () => Promise<void> }) => {
+  const [notas, setNotas] = useState<(number | undefined)[]>([])
+  const [comentario, setComentario] = useState("")
+  const [ocupado, setOcupado] = useState(false)
+  const media = mediaPonderada(criterios, notas)
 
-// `encerrada`: projeto de uma edição anterior — só mostra a avaliação já feita.
-const Votacao = ({ edicaoId, inscricaoId, userId, encerrada = false }: any) => {
-  const jwt = getTokenFromLocalCookie()
-  // gaurdar para usal mais tarde
-  const [avaliacao, setAvaliacao] = useState<any>(null)
-
-  // getAvaliacaos(inscricaoId, userId)
-  // .then(avaliacao => {
-  //   console.log(avaliacao);  // Access the resolved data
-  // })
-  // .catch(error => {
-  //   console.error("Error fetching data:", error);  // Handle any errors
-  // });
-
-  useEffect(() => {
-    getAvaliacaos(inscricaoId, jwt)
-      .then((avaliacao2) => {
-        setAvaliacao(avaliacao2) // Atualize o estado com a avaliação
-      })
-      .catch((error) => {
-        console.error("Error fetching data:", error)
-      })
-  }, [inscricaoId, userId, jwt]) // Dependências para chamar novamente se mudar
-
-  // const avaliacao = avaliacaos.find(
-  //   (avaliacao: any) =>
-  //     avaliacao.attributes.user_id?.data.id === userId && // Agora está comparando com o userId carregado
-  //     avaliacao.attributes.inscricoe?.data.id === inscricaoId
-  // )
-
-  // Estado para armazenar o userId
-  // const [userId, setUserId] = useState<string | null>(null)
-
-  // if (avaliacao) {
-  //   console.log("avaliacao: ")
-  //   console.log(avaliacao.attributes.notas)
-  // } else {
-  //   console.log("Nao tem avaliacao: ")
-  // }
-
-  const {
-    register,
-    handleSubmit,
-    watch,
-    formState: { errors },
-  } = useForm<FormValues>()
-  const [result, setResult] = useState<string>("")
-  const [isBlock, setBlock] = useState(false)
-  const [blockCor, setBlockCor] = useState("bg-amarelo-ouro")
-
-  // Mapeamento dos números para palavras, cores e classes
-  const numberToWord: Record<number, string> = {
-    1: "insuficiente",
-    2: "Insuficiente",
-    3: "Suficiente",
-    4: "Bom",
-    5: "Excelente",
-  }
-
-  const numberToText: Record<number, string> = {
-    1: "Nota 1: Insuficiente - A resposta é considerada insatisfatória e não atende aos requisitos mínimos.",
-    2: "Nota 2: Insuficiente - A resposta ainda não é adequada, mas mostra algum entendimento básico.",
-    3: "Nota 3: Suficiente - A resposta atende aos requisitos mínimos e mostra uma compreensão adequada.",
-    4: "Nota 4: Bom - A resposta é boa e demonstra uma compreensão sólida com poucos erros.",
-    5: "Nota 5: Excelente - A resposta é excelente e demonstra uma compreensão profunda e completa.",
-  }
-
-  const numberToColor: Record<number, string> = {
-    1: "bg-red-400",
-    2: "bg-red-400",
-    3: "bg-yellow-400",
-    4: "bg-blue-400",
-    5: "bg-green-400",
-  }
-
-  // Obtenha o valor selecionado em tempo real
-  const selectedValue = watch("criteria1")
-
-  // console.log("User Token: " + jwt)
-  // console.log("user_ids: " + userId)
-
-  // console.log("inscricoe: " + inscricaoId)
-  // console.log("value: " + value)
-  // console.log("Nota: " + numberToWord[value])
-  // console.log("comentario:" + numberToText[value])
-  const [isButtonDisabled, setIsButtonDisabled] = useState(false)
-
-  const onSubmit: SubmitHandler<FormValues> = async (data: any) => {
-    const jsConfetti = new JSConfetti()
-
-    const value = parseInt(data.criteria1)
-    const colorClass = numberToColor[value]
-    const resultText = `<span class="${colorClass} text-white p-2 rounded">${numberToWord[value]}</span>`
-    setResult(resultText)
-
-    // Enviar a avaliação para a API do Strapi
+  const enviar = async (e: React.FormEvent) => {
+    e.preventDefault()
+    const r = await Swal.fire({
+      title: `Enviar a nota ${formatMedia(media)}?`,
+      text: "Depois de enviada, a avaliação não pode ser alterada.",
+      showCancelButton: true,
+      confirmButtonText: "Enviar avaliação",
+      cancelButtonText: "Voltar",
+      confirmButtonColor: GOLD,
+    })
+    if (!r.isConfirmed) return
+    setOcupado(true)
     try {
-      const response = await fetch(`${api_link}/api/avaliacaos`, {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          // Caso você tenha autenticação JWT, pode incluir o token de autorização aqui
-          Authorization: `Bearer ${jwt}`,
-        },
-        body: JSON.stringify({
-          data: {
-            notas: numberToWord[value], // Envia o nome da avaliação, ex: "Insuficiente", "Suficiente", etc.
-            comentario: numberToText[value],
-            // Ajustar para passar os IDs do usuário e da inscrição
-            inscricoe: inscricaoId, // ID da inscrição
-          },
-        }),
-      })
-
-      if (response.ok) {
-        const registrada: string = "criada"
-        setBlock(true)
-        setBlockCor("bg-gray-500")
-        setAvaliacao({
-          sim: true,
-          notas: numberToWord[value],
-          comentario: numberToText[value],
-        })
-        jsConfetti.addConfetti({
-          emojis: ["🌈", "⚡️", "💥", "✨", "💫", "🌸"],
-          emojiSize: 10,
-          confettiNumber: 500,
-        })
-
-        Swal.fire({
-          icon: "success",
-          title: "Votação Concluída",
-          text: `Sua avaliação foi ${registrada} com sucesso!`,
-        })
-
-        // Desabilitar o botão após o primeiro envio
-        setIsButtonDisabled(true)
-      } else {
-        throw new Error("Erro ao criar a avaliação.")
-      }
-    } catch (error) {
-      Swal.fire({
-        icon: "error",
-        title: "Erro",
-        text: "Não foi possível enviar sua avaliação. Tente novamente.",
-      })
+      await apiClient.post("/api/juri/avaliacoes", { inscricaoId: trabalho.id, tipo, notas, comentario }, getTokenFromLocalCookie() ?? "")
+      await onFeito()
+    } catch (err) {
+      Swal.fire({ icon: "error", title: "A avaliação não foi enviada", text: err instanceof ApiError ? err.message : "Tente novamente.", confirmButtonColor: GOLD })
+    } finally {
+      setOcupado(false)
     }
   }
 
   return (
-    <div className="mx-auto p-6 bg-white shadow-md rounded-lg">
-      {avaliacao && avaliacao.sim ? (
-        <>
-          <h1 className="text-2xl font-bold mb-6 text-center text-gray-800">
-            Avaliado
-          </h1>
-          <div className="flex justify-center space-x-4">
-            <div className="flex flex-col items-center bg-white p-6 rounded-lg shadow-lg w-full">
-              <div
-                className={`w-16 h-16 flex items-center justify-center rounded-full ${getBackgroundColor(
-                  avaliacao.notas
-                )}`}
-              >
-                <span className="text-white font-bold text-lg">
-                  {avaliacao.notas[0]}{" "}
-                  {/* Mostra apenas a primeira letra para ícones simples */}
-                </span>
-              </div>
-
-              <div className="mt-4 text-center">
-                <p className="text-xl font-semibold">{avaliacao.comentario}</p>
-                <p className="text-gray-600 mt-2 text-lg">{avaliacao.notas}</p>
-              </div>
-            </div>
+    <form onSubmit={enviar} style={caixa}>
+      <p style={{ ...suave, marginBottom: "1rem" }}>1 = {ESCALA[0].toLowerCase()} · 5 = {ESCALA[4].toLowerCase()}</p>
+      {criterios.map((c, i) => (
+        <fieldset key={c.nome} style={{ border: "none", borderTop: `1px solid ${BORDER}`, margin: 0, padding: "0.9rem 0" }}>
+          <legend style={{ float: "left", width: "100%", fontWeight: 600, marginBottom: "0.5rem" }}>
+            {c.nome} <span style={suave}>({c.peso}%)</span>
+          </legend>
+          <div style={{ display: "flex", gap: "0.5rem", clear: "both" }}>
+            {[1, 2, 3, 4, 5].map((n) => (
+              <label key={n} title={ESCALA[n - 1]} className="jr-nota" style={{ position: "relative", width: 44, height: 44, display: "flex", alignItems: "center", justifyContent: "center", borderRadius: "50%", cursor: "pointer", fontWeight: 700, border: `1px solid ${notas[i] === n ? GOLD : BORDER}`, background: notas[i] === n ? GOLD : BG }}>
+                <input
+                  type="radio"
+                  name={`${tipo}-${trabalho.id}-${i}`}
+                  aria-label={`${n} — ${ESCALA[n - 1]}`}
+                  checked={notas[i] === n}
+                  onChange={() => setNotas((atual) => criterios.map((_c, k) => (k === i ? n : atual[k])))}
+                  style={{ position: "absolute", inset: 0, opacity: 0, margin: 0, cursor: "pointer" }}
+                />
+                {n}
+              </label>
+            ))}
           </div>
-        </>
-      ) : encerrada ? (
-        <p className="text-center text-gray-600 text-lg">
-          A avaliação desta edição está encerrada.
-        </p>
-      ) : (
-        <>
-          <h1 className="text-2xl font-bold mb-6 text-center">Avaliação</h1>
-          <form onSubmit={handleSubmit(onSubmit)} className="space-y-6">
-            <div>
-              {errors.criteria1 && (
-                <span className="text-red-500">
-                  Escolha do número é obrigatória!
-                </span>
-              )}
-              <div className="flex space-x-4">
-                {[1, 2, 3, 4, 5].map((value) => (
-                  <label key={value} className="flex items-center space-x-2">
-                    <input
-                      type="radio"
-                      id={`c1-${value}`}
-                      value={value}
-                      {...register("criteria1", { required: true })}
-                      className="hidden"
-                    />
-                    <span
-                      className={`cursor-pointer text-2xl w-12 h-12 flex items-center justify-center text-white font-bold rounded-full ${
-                        numberToColor[value]
-                      } ${
-                        parseInt(selectedValue || "0") === value
-                          ? "ring-4 ring-black"
-                          : ""
-                      }`}
-                      onClick={() =>
-                        setResult(
-                          `<span class="${numberToColor[value]} text-white p-2 rounded">${numberToWord[value]}</span>`
-                        )
-                      }
-                    >
-                      {value}
-                    </span>
-                  </label>
-                ))}
-              </div>
-            </div>
-            <button
-              type="submit"
-              className="w-full py-2 bg-amarelo-ouro text-white font-bold rounded-lg hover:bg-yellow-500"
-              disabled={isButtonDisabled}
-            >
-              Enviar Avaliação
-            </button>
-          </form>
-        </>
-      )}
+        </fieldset>
+      ))}
+      <label style={{ display: "block", borderTop: `1px solid ${BORDER}`, paddingTop: "0.9rem", fontWeight: 600 }}>
+        Comentário (opcional, só a organização o vê)
+        <textarea value={comentario} maxLength={2000} rows={3} onChange={(e) => setComentario(e.target.value)} style={{ display: "block", width: "100%", boxSizing: "border-box", marginTop: "0.5rem", background: BG, border: `1px solid ${BORDER}`, borderRadius: "9px", padding: "10px 12px", font: "inherit", fontWeight: 400 }} />
+      </label>
+      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "1rem", marginTop: "1.1rem" }}>
+        <span role="status">{media === null ? <span style={suave}>Falta dar nota a {criterios.filter((_c, i) => !notas[i]).length} critério(s)</span> : <>Média: <strong>{formatMedia(media)}</strong></>}</span>
+        <button type="submit" disabled={media === null || ocupado} style={{ fontFamily: FONT, fontWeight: 700, color: INK, background: media === null ? BG_ALT : GOLD, border: `1px solid ${media === null ? BORDER : GOLD}`, borderRadius: "100px", padding: "12px 28px", cursor: media === null ? "not-allowed" : "pointer" }}>
+          {ocupado ? "A enviar…" : "Enviar avaliação"}
+        </button>
+      </div>
+    </form>
+  )
+}
 
-      {result && (
-        <div className="mt-6 text-center">
-          <p dangerouslySetInnerHTML={{ __html: result }} />
-          {selectedValue && (
-            <div className="mt-6 text-center text-lg">
-              <p>{numberToText[parseInt(selectedValue)]}</p>
-            </div>
-          )}
-        </div>
+// Avaliação do jurado com sessão iniciada a um trabalho: pelos critérios da
+// categoria e, se venceu a categoria, também para o Grande Prémio.
+const Votacao = ({ edicao, inscricaoId }: { edicao: number; inscricaoId: number }) => {
+  const [painel, setPainel] = useState<PainelJuri | null>(null)
+  const [erro, setErro] = useState(false)
+
+  const carregar = useCallback(async () => {
+    try {
+      const res = await apiClient.getWithAuth(`/api/juri/painel?edicao=${edicao}`, getTokenFromLocalCookie() ?? "")
+      setPainel(res.data)
+      setErro(false)
+    } catch (err) {
+      console.error("Erro ao carregar a avaliação:", err)
+      setErro(true)
+    }
+  }, [edicao])
+
+  useEffect(() => { carregar() }, [carregar])
+
+  if (erro) return <p role="alert" style={{ ...suave, fontFamily: FONT }}>Não foi possível carregar a sua avaliação. Atualize a página.</p>
+  if (!painel) return <p style={{ ...suave, fontFamily: FONT }}>A carregar…</p>
+
+  const impedido = (categoria: string) => painel.conflitos.some((c) => c.categoria === categoria)
+  const bloco = (trabalho: TrabalhoJuri | undefined, tipo: TipoAvaliacao) => {
+    if (!trabalho) return null
+    const feita = avaliacaoDe(painel, trabalho, tipo)
+    if (feita) return <Feita a={feita} />
+    if (impedido(trabalho.categoria)) return <p style={{ ...suave, fontFamily: FONT }}>Declarou conflito de interesses nesta categoria, por isso não a avalia.</p>
+    if (!painel.aberta) return <p style={{ ...suave, fontFamily: FONT }}>A avaliação desta edição está encerrada.</p>
+    if (!trabalho.criterios) return <p style={{ ...suave, fontFamily: FONT }}>Esta categoria não tem critérios definidos.</p>
+    return <Formulario trabalho={trabalho} tipo={tipo} criterios={trabalho.criterios} onFeito={carregar} />
+  }
+  const grande = painel.grande_premio.find((t) => t.id === inscricaoId)
+
+  return (
+    <>
+      <style>{`.jr-nota:focus-within { outline: 2px solid ${INK}; outline-offset: 2px; }`}</style>
+      {bloco(painel.trabalhos.find((t) => t.id === inscricaoId), "categoria")}
+      {grande && (
+        <>
+          <h4 style={{ fontFamily: FONT, color: INK, fontSize: "1.1rem", fontWeight: 700, margin: "1.75rem 0 0.75rem" }}>Grande Prémio Palmeira</h4>
+          {bloco(grande, "grande_premio")}
+        </>
       )}
-    </div>
+    </>
   )
 }
 

@@ -50,7 +50,7 @@ const Regulamentos = ({ social, contato, edicao, navbar, edicoesDisponiveis, edi
         <meta name="description" content="Regulamento do Prémio Nacional de Publicidade" />
       </Head>
 
-      <style>{`
+      <style dangerouslySetInnerHTML={{ __html: `
         ${FONT_IMPORT}
         @keyframes fadeUp { from { opacity:0; transform:translateY(24px); } to { opacity:1; transform:translateY(0); } }
 
@@ -109,7 +109,7 @@ const Regulamentos = ({ social, contato, edicao, navbar, edicoesDisponiveis, edi
         .reg-content .todo-list { list-style: none; padding-left: 0.5rem; }
         .reg-content .todo-list input[type=checkbox] { margin-right: 0.5rem; }
         .reg-content::after { content: ""; display: block; clear: both; }
-      `}</style>
+      ` }} />
 
       {/* ── Hero ── */}
       <div style={{ background: BG, paddingTop: "6rem", paddingBottom: "3rem", textAlign: "center" }}>

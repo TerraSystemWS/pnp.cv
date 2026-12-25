@@ -1,310 +1,228 @@
-import Layout from "../../components/Layout"
-import { fetcher } from "../../lib/api"
-import { fetchAll } from "../../lib/fetchAll"
-import { parseNavbar } from "../../lib/parseNavbar"
-import Head from "next/head"
-import { useFetchUser } from "../../lib/authContext"
-import { useState, useEffect, useMemo } from "react"
-import qs from "qs"
+import Link from "next/link"
 import { useRouter } from "next/router"
-import UserProfileCard from "../../components/custom/sidemenu"
+import { useCallback, useEffect, useState } from "react"
+import Swal from "sweetalert2"
+import GestaoShell from "../../components/Gestao/GestaoShell"
 import EdicaoPicker from "../../components/custom/EdicaoPicker"
-import { isResponsavel } from "../../lib/roles"
-import { getTokenFromLocalCookie, getTokenFromServerCookie } from "../../lib/auth"
+import { apiClient, ApiError } from "../../lib/api"
+import { getTokenFromLocalCookie } from "../../lib/auth"
 import { getEdicoesDisponiveis, resolveEdicaoSelecionada } from "../../lib/edicoes"
-import { GOLD_DARK, INK, INK_SOFT, BG, BG_ALT, CARD, BORDER, FONT, FONT_IMPORT } from "../../lib/theme"
+import { dataHora } from "../../lib/gestao"
+import { DISTINCAO, Resultados, TipoDistincao, TrabalhoApurado, formatMedia } from "../../lib/juri"
+import { getLayoutProps } from "../../lib/layoutProps"
+import { BORDER, GOLD } from "../../lib/theme"
 
-const api_link = process.env.NEXT_PUBLIC_STRAPI_URL
+const token = () => getTokenFromLocalCookie() ?? ""
 
-const NOTA_COLORS: Record<string, string> = {
-  insuficiente: "#a13b34",
-  Insuficiente: "#a13b34",
-  Suficiente: "#93691a",
-  Bom: "#2f5a85",
-  Excelente: "#316647",
-}
+const Painel = ({ edicao }: { edicao: number }) => {
+  const [r, setR] = useState<Resultados | null>(null)
+  const [erro, setErro] = useState(false)
+  const [ocupado, setOcupado] = useState(false)
 
-const Avaliacao = ({
-  edicoes,
-  social,
-  contato,
-  navbar,
-  inscritos,
-  avaliacoes,
-  edicoesDisponiveis,
-  edicaoSelecionada,
-}: any) => {
-  const { user, role, loading } = useFetchUser()
-  const router = useRouter()
-
-  // Estado para armazenar os nomes dos usuários
-  const [userNames, setUserNames] = useState<{ [key: number]: string }>({})
-
-  // Verifica se o usuário está logado e redireciona para a home caso contrário
-  useEffect(() => {
-    if (!loading && !user) {
-      router.push("/") // Redirecionar para a página inicial (home)
-    }
-  }, [user, loading, router])
-
-  // Só a organização vê as notas de todos os jurados
-  useEffect(() => {
-    if (!loading && user && !isResponsavel(role)) {
-      router.push("/perfil")
-    }
-  }, [user, role, loading, router])
-
-  // Função para pegar o nome do usuário com base no ID
-  const getUserNameById = async (userId: number) => {
-    const jwt = getTokenFromLocalCookie()
-    // alert(jwt)
-
-    if (!jwt) {
-      console.error("Token Bearer não encontrado.")
-      return null
-    }
-
+  const carregar = useCallback(async () => {
     try {
-      const response = await fetch(
-        `${process.env.NEXT_PUBLIC_STRAPI_URL}/api/users/${userId}`,
-        {
-          headers: {
-            "Content-Type": "application/json",
-            Authorization: `Bearer ${jwt}`,
-          },
-        }
-      )
+      const res = await apiClient.getWithAuth(`/api/gestao/resultados?edicao=${edicao}`, token())
+      setR(res.data)
+      setErro(false)
+    } catch (err) {
+      console.error("Erro ao carregar resultados:", err)
+      setErro(true)
+    }
+  }, [edicao])
 
-      if (!response.ok) {
-        throw new Error("Erro ao buscar dados do usuário.")
-      }
+  useEffect(() => { carregar() }, [carregar])
 
-      const data = await response.json()
+  if (erro) return <div className="gs-erro" role="alert">Não foi possível carregar os resultados. Atualize a página para tentar de novo.</div>
+  if (!r) return <p className="gs-soft">A carregar…</p>
 
-      // console.log("response Username")
-      // console.log(data)
-      return data.username // Retorna o nome do usuário
-    } catch (error) {
-      console.error("Erro ao buscar nome do usuário:", error)
-      return null
+  const executar = async (pedido: () => Promise<unknown>) => {
+    setOcupado(true)
+    try {
+      await pedido()
+    } catch (err) {
+      Swal.fire({ icon: "error", title: "Não foi possível", text: err instanceof ApiError ? err.message : "Tente novamente.", confirmButtonColor: GOLD })
+    } finally {
+      await carregar()
+      setOcupado(false)
+    }
+  }
+  const confirmar = async (title: string, text: string, confirmButtonText: string) =>
+    (await Swal.fire({ title, text, confirmButtonText, showCancelButton: true, cancelButtonText: "Cancelar", confirmButtonColor: GOLD })).isConfirmed
+
+  const publicado = (tipo: TipoDistincao) => !!(tipo === "finalista" ? r.finalistas_publicados_em : r.resultados_publicados_em)
+  const distincao = (id: number, tipo: TipoDistincao) => r.distincoes.find((d) => d.inscricao === id && d.tipo === tipo)
+
+  const atribuir = async (t: { id: number; nome_projeto: string; em_falta?: string[]; empate?: boolean }, tipo: TipoDistincao) => {
+    const avisos = [
+      tipo !== "finalista" && t.em_falta?.length ? `Ainda falta a nota de: ${t.em_falta.join(", ")}.` : "",
+      t.empate && (tipo === "vencedor" || tipo === "grande_premio") ? "Há empate: a decisão cabe ao Presidente do Júri." : "",
+      "Só aparece no site depois de publicar.",
+    ]
+    if (await confirmar(`${DISTINCAO[tipo]}: ${t.nome_projeto}?`, avisos.filter(Boolean).join(" "), "Confirmar")) {
+      executar(() => apiClient.post("/api/gestao/resultados/distincoes", { inscricaoId: t.id, tipo }, token()))
+    }
+  }
+  const retirar = (id: number) => executar(() => apiClient.deleteWithAuth(`/api/gestao/resultados/distincoes/${id}`, token()))
+
+  const publicar = async (fase: "finalistas" | "resultados", sim: boolean) => {
+    const nome = fase === "finalistas" ? "os finalistas" : "os vencedores"
+    const texto = !sim
+      ? "Deixam de aparecer no site até voltar a publicar."
+      : fase === "finalistas"
+      ? "Ficam logo visíveis em pnp.cv/vencedores."
+      : "Ficam logo visíveis em pnp.cv/vencedores e o júri deixa de poder avaliar."
+    if (await confirmar(`${sim ? "Publicar" : "Retirar do site"} ${nome}?`, texto, sim ? "Publicar" : "Retirar")) {
+      executar(() => apiClient.post("/api/gestao/resultados/publicar", { fase, publicar: sim }, token()))
     }
   }
 
-  // Agrupando avaliações por categoria e projeto.
-  // Memorizado por `avaliacoes` — antes era recriado a cada render, o que
-  // fazia o efeito abaixo (sem array de dependências) disparar um
-  // setState -> render -> efeito em loop infinito assim que havia dados.
-  const categorias: any = useMemo(() => {
-    const result: any = {}
-    ;(avaliacoes ?? []).forEach((avaliacao: any) => {
-      // Pula avaliações com relação órfã (inscrição ou usuário apagado/despublicado)
-      // em vez de quebrar a página inteira com um erro de "cannot read properties of null".
-      const inscricao = avaliacao?.attributes?.inscricoe?.data?.attributes
-      const userId = avaliacao?.attributes?.user_id?.data?.id
-      if (!inscricao || !userId) return
-
-      const nomeProjeto = inscricao.nome_projeto
-      const categoria = inscricao.categoria
-
-      if (!result[categoria]) {
-        result[categoria] = {}
-      }
-
-      if (!result[categoria][nomeProjeto]) {
-        result[categoria][nomeProjeto] = {
-          usuarios: [],
-        }
-      }
-
-      result[categoria][nomeProjeto].usuarios.push({
-        id: userId,
-        nota: avaliacao.attributes.notas,
-      })
-    })
-    return result
-  }, [avaliacoes])
-
-  // Atualiza os nomes dos usuários quando as avaliações são carregadas
-  useEffect(() => {
-    const fetchUserNames = async () => {
-      const names: { [key: number]: string } = {}
-
-      // Busca o nome de cada usuário nas avaliações
-      for (let categoria in categorias) {
-        for (let nomeProjeto in categorias[categoria]) {
-          for (let usuario of categorias[categoria][nomeProjeto].usuarios) {
-            if (!names[usuario.id]) {
-              const name = await getUserNameById(usuario.id)
-              names[usuario.id] = name || "Desconhecido" // Caso não tenha nome, marca como "Desconhecido"
-            }
-          }
-        }
-      }
-
-      setUserNames(names) // Atualiza o estado com os nomes encontrados
+  // Botão que atribui a distinção, ou a etiqueta (com "retirar") se já a tem.
+  const Marca = ({ t, tipo, pode }: { t: { id: number; nome_projeto: string }; tipo: TipoDistincao; pode: boolean }) => {
+    const d = distincao(t.id, tipo)
+    const editar = r.editavel && !publicado(tipo)
+    if (d) {
+      return (
+        <span className="gs-badge gs-badge-ok">
+          {DISTINCAO[tipo]}
+          {editar && (
+            <button type="button" aria-label={`Retirar ${DISTINCAO[tipo]}`} title="Retirar" disabled={ocupado} onClick={() => retirar(d.id)} style={{ background: "none", border: "none", marginLeft: 6, padding: "0 4px", cursor: "pointer", font: "inherit" }}>×</button>
+          )}
+        </span>
+      )
     }
+    if (!editar || !pode) return null
+    return <button type="button" className="gs-btn gs-btn-ghost" style={{ padding: "5px 12px", fontSize: "0.82rem" }} disabled={ocupado} onClick={() => atribuir(t, tipo)}>{DISTINCAO[tipo]}</button>
+  }
 
-    fetchUserNames()
-  }, [categorias]) // Só busca de novo quando os dados agrupados realmente mudam
-
-  const temResultados = Object.keys(categorias).length > 0
-
-  return (
-    <Layout rsocial={social} contato={contato} navbar={navbar} user={user}>
-      <Head>
-        <title>Resultado da Avaliação dos Jurados - Prémio Nacional De Publicidade</title>
-        <meta name="description" content="Resultados das avaliações do júri no Prémio Nacional de Publicidade" />
-      </Head>
-
-      <style>{`
-        ${FONT_IMPORT}
-        @keyframes fadeUp { from { opacity:0; transform:translateY(24px); } to { opacity:1; transform:translateY(0); } }
-      `}</style>
-
-      {/* Hero */}
-      <div style={{ background: BG_ALT, paddingTop: "6rem", paddingBottom: "3rem", textAlign: "center", borderBottom: `1px solid ${BORDER}` }}>
-        <p style={{ fontFamily: FONT, fontSize: "0.88rem", letterSpacing: "0.08em", textTransform: "uppercase", fontWeight: 700, color: GOLD_DARK, marginBottom: "1rem", animation: "fadeUp 0.6s ease both" }}>
-          Prémio Nacional de Publicidade
-        </p>
-        <h1 style={{ fontFamily: FONT, fontSize: "clamp(2.42rem,6vw,3.74rem)", fontWeight: 700, color: INK, margin: 0, animation: "fadeUp 0.7s ease 0.1s both" }}>
-          Resultado da Avaliação dos Jurados
-        </h1>
-        <p style={{ fontFamily: FONT, fontSize: "1.1rem", color: INK_SOFT, marginTop: "1rem", animation: "fadeUp 0.8s ease 0.2s both" }}>
-          Notas atribuídas por cada jurado, por projeto e categoria.
-        </p>
-      </div>
-
-      <div style={{ background: BG, padding: "3rem 2rem 6rem", fontFamily: FONT }}>
-        <div className="grid grid-cols-4 md:grid-cols-12 gap-6" style={{ maxWidth: "1200px", margin: "0 auto" }}>
-          <UserProfileCard user={user} role={role} />
-
-          <div className="col-span-4 md:col-span-9">
-            <EdicaoPicker
-              edicoes={edicoesDisponiveis}
-              selecionada={edicaoSelecionada}
-              basePath="/perfil/avaliacaoStatus"
-              variant="inline"
-            />
-
-            {!temResultados ? (
-              <p style={{ color: INK_SOFT, textAlign: "center", padding: "3rem 0" }}>
-                Ainda não há avaliações registadas nesta edição.
-              </p>
-            ) : (
-              Object.keys(categorias).map((categoria) => (
-                <div key={categoria} style={{ marginBottom: "3rem" }}>
-                  <div style={{ display: "flex", alignItems: "center", gap: "1.5rem", marginBottom: "1.5rem" }}>
-                    <h2 style={{ fontSize: "1.1rem", fontWeight: 700, color: GOLD_DARK, letterSpacing: "0.05em", textTransform: "uppercase", whiteSpace: "nowrap", margin: 0 }}>
-                      {categoria}
-                    </h2>
-                    <div style={{ flex: 1, height: "1px", background: BORDER }} />
-                  </div>
-
-                  <div style={{ display: "flex", flexDirection: "column", gap: "1rem" }}>
-                    {Object.keys(categorias[categoria]).map((nomeProjeto) => {
-                      const { usuarios } = categorias[categoria][nomeProjeto]
-
-                      return (
-                        <div key={nomeProjeto} style={{ background: CARD, border: `1px solid ${BORDER}`, borderRadius: "14px", padding: "1.5rem" }}>
-                          <h4 style={{ fontSize: "1.05rem", fontWeight: 700, color: INK, margin: "0 0 0.2rem" }}>{nomeProjeto}</h4>
-                          <p style={{ fontSize: "0.8rem", fontWeight: 600, color: INK_SOFT, margin: "0 0 1rem" }}>
-                            {usuarios.length} avaliaç{usuarios.length === 1 ? "ão" : "ões"}
-                          </p>
-
-                          <ul style={{ listStyle: "none", margin: 0, padding: 0, display: "flex", flexDirection: "column", gap: "0.6rem" }}>
-                            {usuarios.map((usuario: any, index: number) => {
-                              const userName = userNames[usuario.id] || "Carregando..."
-                              return (
-                                <li key={index} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", fontSize: "0.87rem" }}>
-                                  <span style={{ color: INK }}>Jurado #{usuario.id}: {userName}</span>
-                                  <span style={{
-                                    fontSize: "0.74rem", fontWeight: 700, letterSpacing: "0.03em", textTransform: "uppercase",
-                                    color: "#fff", background: NOTA_COLORS[usuario.nota] ?? GOLD_DARK,
-                                    borderRadius: "100px", padding: "3px 11px",
-                                  }}>
-                                    {usuario.nota}
-                                  </span>
-                                </li>
-                              )
-                            })}
-                          </ul>
-                        </div>
-                      )
-                    })}
-                  </div>
-                </div>
-              ))
-            )}
-          </div>
+  const Trabalho = ({ t, grande = false }: { t: TrabalhoApurado; grande?: boolean }) => (
+    <div style={{ padding: "0.9rem 0", borderTop: `1px solid ${BORDER}` }}>
+      <div style={{ display: "flex", justifyContent: "space-between", gap: "1rem" }}>
+        <div style={{ minWidth: 0 }}>
+          <Link href={`/projetos/${t.id}`} className="gs-link" style={{ overflowWrap: "anywhere" }}>{t.posicao ? `${t.posicao}.º ` : ""}{t.nome_projeto}</Link>
+          <div className="gs-soft">{t.nome_completo}{grande ? ` · ${t.categoria}` : ""}</div>
+        </div>
+        <div style={{ textAlign: "right", flexShrink: 0 }}>
+          <strong style={{ fontSize: "1.2rem" }}>{formatMedia(t.media)}</strong>
+          <div className="gs-soft">{t.media === null ? "sem notas" : t.premiavel ? "premiável" : "abaixo de 4"}{t.empate ? " · empate" : ""}</div>
         </div>
       </div>
-    </Layout>
+      {t.avaliacoes.length > 0 && (
+        <details style={{ marginTop: "0.5rem", fontSize: "0.9rem" }}>
+          <summary style={{ cursor: "pointer" }}>Notas de {t.avaliacoes.length} jurado{t.avaliacoes.length === 1 ? "" : "s"}</summary>
+          {t.avaliacoes.map((a) => (
+            <div key={a.id} style={{ padding: "0.5rem 0 0.5rem 1rem" }}>
+              <strong>{a.jurado}: {formatMedia(a.media)}</strong>
+              {a.criterios && <div className="gs-soft">{a.criterios.map((c) => `${c.nome}: ${c.nota}`).join(" · ")}</div>}
+              {a.comentario && <div style={{ whiteSpace: "pre-line", overflowWrap: "anywhere" }}>{a.comentario}</div>}
+            </div>
+          ))}
+        </details>
+      )}
+      {r.editavel && t.em_falta.length > 0 && <div className="gs-soft" style={{ marginTop: "0.35rem" }}>Falta a nota de: {t.em_falta.join(", ")}</div>}
+      <div style={{ display: "flex", gap: "0.5rem", flexWrap: "wrap", marginTop: "0.6rem" }}>
+        {grande ? (
+          <Marca t={t} tipo="grande_premio" pode={t.premiavel && t.posicao === 1 && !r.distincoes.some((d) => d.tipo === "grande_premio")} />
+        ) : (
+          <>
+            <Marca t={t} tipo="vencedor" pode={t.premiavel && t.posicao === 1 && !r.distincoes.some((d) => d.tipo === "vencedor" && d.categoria === t.categoria)} />
+            <Marca t={t} tipo="mencao_honrosa" pode />
+            <Marca t={t} tipo="finalista" pode />
+          </>
+        )}
+      </div>
+    </div>
+  )
+
+  const Publicacao = ({ fase, nome, em }: { fase: "finalistas" | "resultados"; nome: string; em: string | null }) => (
+    <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "0.75rem", padding: "0.6rem 0" }}>
+      <span><strong>{nome}</strong> <span className="gs-soft">{em ? `publicados a ${dataHora(em)}` : "por publicar"}</span></span>
+      {r.editavel && <button type="button" className={`gs-btn ${em ? "gs-btn-ghost" : ""}`} disabled={ocupado} onClick={() => publicar(fase, !em)}>{em ? "Retirar do site" : "Publicar"}</button>}
+    </div>
+  )
+
+  return (
+    <>
+      <section className="gs-card" style={{ marginBottom: "1rem", borderColor: GOLD }}>
+        <h2 className="gs-h2">Publicação</h2>
+        <Publicacao fase="finalistas" nome="Finalistas" em={r.finalistas_publicados_em} />
+        <Publicacao fase="resultados" nome="Vencedores" em={r.resultados_publicados_em} />
+        <p className="gs-soft" style={{ margin: "0.5rem 0 0" }}>As médias, as notas e os nomes dos jurados nunca são publicados.</p>
+      </section>
+
+      {r.categorias.map((c) => (
+        <section key={c.categoria} className="gs-card" style={{ marginBottom: "1rem" }}>
+          <h2 className="gs-h2">{c.categoria}</h2>
+          {c.trabalhos.map((t) => <Trabalho key={t.id} t={t} />)}
+        </section>
+      ))}
+      {!r.categorias.length && <p className="gs-soft">Ainda não há trabalhos aceites nesta edição.</p>}
+
+      {r.grande_premio.length > 0 && (
+        <section className="gs-card" style={{ marginBottom: "1rem" }}>
+          <h2 className="gs-h2">Grande Prémio Palmeira</h2>
+          <p className="gs-soft" style={{ margin: "0 0 0.75rem" }}>O júri volta a avaliar os vencedores das categorias.</p>
+          {r.grande_premio.map((t) => <Trabalho key={t.id} t={t} grande />)}
+        </section>
+      )}
+
+      {r.votos.length > 0 && (
+        <section className="gs-card" style={{ marginBottom: "1rem" }}>
+          <h2 className="gs-h2">Prémio Público</h2>
+          {!r.votacao_encerrada && <p className="gs-soft" style={{ margin: "0 0 0.75rem" }}>Só se pode atribuir depois de a votação encerrar.</p>}
+          {r.votos.slice(0, 5).map((v) => (
+            <div key={v.id} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "0.75rem", padding: "0.7rem 0", borderTop: `1px solid ${BORDER}` }}>
+              <Link href={`/projetos/${v.id}`} className="gs-link">{v.nome_projeto}</Link>
+              <span style={{ display: "flex", gap: "0.75rem", alignItems: "center" }}>
+                <Marca t={v} tipo="premio_publico" pode={r.votacao_encerrada && v.votos === r.votos[0].votos && !r.distincoes.some((d) => d.tipo === "premio_publico")} />
+                <strong>{v.votos} voto{v.votos === 1 ? "" : "s"}</strong>
+              </span>
+            </div>
+          ))}
+        </section>
+      )}
+
+      {r.conflitos.length > 0 && (
+        <section className="gs-card">
+          <h2 className="gs-h2">Conflitos de interesse</h2>
+          {r.conflitos.map((c) => (
+            <div key={c.id} style={{ display: "flex", justifyContent: "space-between", gap: "1rem", padding: "0.7rem 0", borderTop: `1px solid ${BORDER}` }}>
+              <div><strong>{c.jurado}</strong> · {c.categoria}<div className="gs-soft" style={{ overflowWrap: "anywhere" }}>{c.motivo}</div></div>
+              {r.editavel && !r.resultados_publicados_em && (
+                <button
+                  type="button"
+                  className="gs-btn gs-btn-ghost"
+                  style={{ padding: "5px 12px", fontSize: "0.82rem", alignSelf: "center" }}
+                  disabled={ocupado}
+                  onClick={async () => {
+                    if (await confirmar("Anular este conflito?", `${c.jurado} volta a poder avaliar ${c.categoria}.`, "Anular conflito")) {
+                      executar(() => apiClient.deleteWithAuth(`/api/gestao/conflitos/${c.id}`, token()))
+                    }
+                  }}
+                >
+                  Anular
+                </button>
+              )}
+            </div>
+          ))}
+        </section>
+      )}
+    </>
   )
 }
 
-export default Avaliacao
+const ResultadosJuri = ({ social, contato, navbar, edicoesDisponiveis }: any) => {
+  const edicao = resolveEdicaoSelecionada(useRouter().query.edicao, edicoesDisponiveis)
+  return (
+    <GestaoShell social={social} contato={contato} navbar={navbar} title="Resultados do Júri" subtitle={edicao ? `${edicao}ª edição` : undefined}>
+      <EdicaoPicker edicoes={edicoesDisponiveis} selecionada={edicao} basePath="/perfil/avaliacaoStatus" variant="inline" />
+      {edicao ? <Painel key={edicao} edicao={edicao} /> : <p className="gs-soft">Não há edições disponíveis.</p>}
+    </GestaoShell>
+  )
+}
 
-export async function getServerSideProps({ query, req }: any) {
-  const jwt = getTokenFromServerCookie(req)
+export default ResultadosJuri
 
-  try {
-    const edicoesDisponiveis = await getEdicoesDisponiveis()
-    const edicaoSelecionada = resolveEdicaoSelecionada(query.edicao, edicoesDisponiveis)
-
-    const edicaoQuery = qs.stringify(
-      { filters: { N_Edicao: { $eq: edicaoSelecionada } } },
-      { encodeValuesOnly: true }
-    )
-    const inscritosQuery = { filters: { edicoes: { N_Edicao: { $eq: edicaoSelecionada } } }, populate: "*" }
-    const avaliacoesQuery = {
-      filters: { inscricoe: { edicoes: { N_Edicao: { $eq: edicaoSelecionada } } } },
-      populate: { user_id: { fields: ["id"] }, inscricoe: { fields: "*" } },
-    }
-
-    const results = await Promise.allSettled([
-      fetcher(
-        `${api_link}/api/edicoes?populate[categoria][fields]=titulo,id&${edicaoQuery}`
-      ),
-      fetcher(`${api_link}/api/contato`),
-      fetcher(`${api_link}/api/menus?populate=deep`),
-      fetchAll("/api/inscricoes", inscritosQuery),
-      fetchAll(
-        "/api/avaliacaos",
-        avaliacoesQuery,
-        jwt ? { headers: { Authorization: `Bearer ${jwt}` } } : {}
-      ),
-    ])
-    const [edicoes, contato, menus, inscritos, avaliacoes] = results.map((r: any) => {
-      if (r.status === 'fulfilled') return r.value
-      console.error('Endpoint failed:', r.reason)
-      return null
-    })
-
-    return {
-      props: {
-        edicoes: edicoes?.data ?? [],
-        edicoesDisponiveis,
-        edicaoSelecionada,
-        social: parseNavbar(menus, "redes-social"),
-        contato: contato ?? null,
-        navbar: parseNavbar(menus, "menus"),
-        inscritos: inscritos?.data ?? [],
-        avaliacoes: avaliacoes?.data ?? [],
-      },
-    }
-  } catch (error) {
-    console.error("Error fetching server-side data:", error)
-    return {
-      props: {
-        edicoes: [],
-        edicoesDisponiveis: [],
-        edicaoSelecionada: null,
-        social: [],
-        contato: {},
-        navbar: [],
-        inscritos: [],
-        avaliacoes: [],
-      },
-    }
-  }
+export async function getServerSideProps() {
+  const [layout, edicoesDisponiveis] = await Promise.all([getLayoutProps(), getEdicoesDisponiveis()])
+  return { props: { ...layout, edicoesDisponiveis } }
 }

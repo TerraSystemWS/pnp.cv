@@ -15,10 +15,11 @@ export const BORDER    = "#e7ddc4" // default border
 export const BORDER_STRONG = "#d8c791" // hover / active border
 export const GREY      = "#e7e6e2" // neutral letterbox fill behind photos/logos of mismatched aspect ratio
 
-export const FONT = "'DM Sans', sans-serif"
+export const FONT = "DM Sans, sans-serif" // sem plicas: o React escapa-as dentro de <style>
 
-export const FONT_IMPORT =
-  "@import url('https://fonts.googleapis.com/css2?family=DM+Sans:opsz,wght@9..40,400;9..40,500;9..40,600;9..40,700&display=swap');"
+// A fonte é carregada em pages/_document.tsx. Aqui dentro de um <style> o React
+// escapava as plicas no servidor e a página inteira voltava a ser desenhada.
+export const FONT_IMPORT = ""
 
 // Dark tokens — reserved for Navbar/Footer, which keep the dark design.
 // Text stays full-opacity/bold for legibility (unlike the old low-contrast thin serif).
