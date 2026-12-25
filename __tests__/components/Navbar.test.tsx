@@ -26,6 +26,10 @@ jest.mock("../../lib/auth", () => ({
   unsetToken: jest.fn(),
 }))
 
+jest.mock("next/router", () => ({
+  useRouter: () => ({ pathname: "/", asPath: "/", events: { on: jest.fn(), off: jest.fn() } }),
+}))
+
 jest.mock("next/image", () => ({
   __esModule: true,
   default: (props: React.ImgHTMLAttributes<HTMLImageElement>) => (
