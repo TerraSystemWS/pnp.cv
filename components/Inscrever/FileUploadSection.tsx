@@ -2,6 +2,7 @@ import { useState } from "react"
 import Swal from "sweetalert2"
 import { apiClient } from "../../lib/api"
 import { getTokenFromLocalCookie } from "../../lib/auth"
+import { uploadInChunks } from "../../lib/chunkedUpload"
 import { FileLink } from "../../types/strapi"
 import { GOLD, GOLD_DARK, INK, INK_SOFT, BG, BG_ALT, CARD, BORDER } from "../../lib/theme"
 
@@ -25,7 +26,6 @@ export default function FileUploadSection({ url, apiLink, readOnly = false, exis
   const [isDragging, setIsDragging] = useState(false)
   const [deletingId, setDeletingId] = useState<number | null>(null)
   const jwt = getTokenFromLocalCookie() ?? ""
-  const authHeader = { Authorization: `Bearer ${jwt}` }
 
   const deleteFile = async (file: FileLink) => {
     const fileId = file.ficheiro.data?.id
@@ -77,104 +77,21 @@ export default function FileUploadSection({ url, apiLink, readOnly = false, exis
     if (e.dataTransfer.files) processFiles(e.dataTransfer.files)
   }
 
-  // Ficheiros grandes enviados de ligações lentas/instáveis (ex: Cabo Verde)
-  // nunca completam um único POST antes de a ligação ser cortada (~60s).
-  // Por isso o envio é feito em pedaços pequenos, cada um curto o suficiente
-  // para terminar mesmo em ligações fracas, com retry por pedaço.
-  const CHUNK_SIZE = 2 * 1024 * 1024 // 2MB
-  const MAX_CHUNK_RETRIES = 3
-
-  const uploadChunkWithRetry = (
-    uploadId: string,
-    chunkIndex: number,
-    blob: Blob,
-    onChunkProgress: (loaded: number) => void
-  ): Promise<void> => {
-    const attempt = (retriesLeft: number): Promise<void> =>
-      new Promise((resolve, reject) => {
-        const formData = new FormData()
-        formData.append("chunk", blob)
-
-        const xhr = new XMLHttpRequest()
-
-        xhr.upload.onprogress = (event) => {
-          if (event.lengthComputable) onChunkProgress(event.loaded)
-        }
-
-        xhr.onreadystatechange = () => {
-          if (xhr.readyState !== XMLHttpRequest.DONE) return
-
-          if (xhr.status === 200) {
-            resolve()
-          } else if (retriesLeft > 0) {
-            onChunkProgress(0)
-            setTimeout(() => {
-              attempt(retriesLeft - 1).then(resolve, reject)
-            }, 800 * (MAX_CHUNK_RETRIES - retriesLeft + 1))
-          } else {
-            reject(new Error(`Falha ao enviar pedaço ${chunkIndex}`))
-          }
-        }
-
-        xhr.open("POST", `${apiLink}/api/chunked-upload/${uploadId}/chunks/${chunkIndex}`)
-        xhr.setRequestHeader("Authorization", `Bearer ${jwt}`)
-        xhr.send(formData)
-      })
-
-    return attempt(MAX_CHUNK_RETRIES)
-  }
-
   const uploadFile = (file: File, index: number, list: UploadingFile[]): Promise<void> =>
     (async () => {
       try {
-        const totalChunks = Math.max(1, Math.ceil(file.size / CHUNK_SIZE))
-
-        const initRes = await fetch(`${apiLink}/api/chunked-upload/init`, {
-          method: "POST",
-          headers: { "Content-Type": "application/json", ...authHeader },
-          body: JSON.stringify({
-            filename: file.name,
-            mimetype: file.type || "application/octet-stream",
-            size: file.size,
-            totalChunks,
-          }),
-        })
-        if (!initRes.ok) throw new Error("Não foi possível iniciar o upload")
-        const { uploadId } = await initRes.json()
-
-        let bytesSentBeforeCurrentChunk = 0
-        for (let chunkIndex = 0; chunkIndex < totalChunks; chunkIndex += 1) {
-          const start = chunkIndex * CHUNK_SIZE
-          const end = Math.min(start + CHUNK_SIZE, file.size)
-          const blob = file.slice(start, end)
-
-          // eslint-disable-next-line no-await-in-loop
-          await uploadChunkWithRetry(uploadId, chunkIndex, blob, (loadedInChunk) => {
-            const percent = Math.round(
-              ((bytesSentBeforeCurrentChunk + loadedInChunk) * 100) / file.size
-            )
-            setUploading((prev) => {
-              const next = [...prev]
-              next[index] = { ...next[index], progress: percent }
-              return next
-            })
+        const fileIds = await uploadInChunks(apiLink, jwt, file, (percent) =>
+          setUploading((prev) => {
+            const next = [...prev]
+            next[index] = { ...next[index], progress: percent }
+            return next
           })
-
-          bytesSentBeforeCurrentChunk += end - start
-        }
-
-        const completeRes = await fetch(`${apiLink}/api/chunked-upload/${uploadId}/complete`, {
-          method: "POST",
-          headers: { "Content-Type": "application/json", ...authHeader },
-          body: JSON.stringify({}),
-        })
-        if (!completeRes.ok) throw new Error("Não foi possível concluir o upload")
-        const uploadData = await completeRes.json()
+        )
 
         // Associa o ficheiro à candidatura no servidor (que confirma que é do utilizador).
         const attached = await apiClient.post(
           `/api/inscricoes/mine/${url}/files`,
-          { fileIds: uploadData.map((f: { id: number }) => f.id) },
+          { fileIds },
           jwt
         )
         onFilesUpdated(attached.data?.attributes?.fileLink ?? [])
@@ -306,7 +223,8 @@ export default function FileUploadSection({ url, apiLink, readOnly = false, exis
             "Cópia do estatuto da empresa e NIF (empresas)",
             "Bilhete de identidade e NIF (candidatura individual)",
             "BI, NIF e certificado de matrícula (estudante universitário)",
-            "Comprovativo de pagamento e ficha técnica do trabalho",
+            "Ficha técnica do trabalho",
+            "O comprovativo de pagamento envia-se depois, na página de pagamento",
           ].map((item, i) => (
             <p key={i} style={{ fontFamily: "'DM Sans',sans-serif", fontSize: "0.935rem", color: INK_SOFT, margin: "0.3rem 0 0", display: "flex", gap: "0.5rem" }}>
               <span style={{ color: GOLD_DARK, flexShrink: 0 }}>·</span> {item}

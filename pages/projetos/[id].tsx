@@ -8,7 +8,8 @@ import Swal from "sweetalert2"
 const qs = require("qs")
 import { useFetchUser } from "../../lib/authContext"
 import { getTokenFromLocalCookie, getIdFromLocalCookie, openLogin } from "../../lib/auth"
-import { hasJuryAccess } from "../../lib/roles"
+import { estadoVotacao, dataVotacao } from "../../lib/votacao"
+import { hasJuryAccess, isJurado } from "../../lib/roles"
 import JSConfetti from "js-confetti"
 import Votacao from "../../components/Votacao"
 import ImageLightbox from "../../components/custom/ImageLightbox"
@@ -169,7 +170,10 @@ const VpublicaDetalhes = ({ edicoes, social, contato, inscricao, navbar }: any) 
   const edicaoNum = edicoes?.data?.[0]?.attributes?.N_Edicao
   // Só se vota nos trabalhos da edição atual (a mais recente); as anteriores estão encerradas.
   const projetoEdicaoNum = attr.edicoes?.data?.attributes?.N_Edicao
-  const votacaoAberta = !!projetoEdicaoNum && projetoEdicaoNum === edicaoNum
+  const edicaoAtiva = !!projetoEdicaoNum && projetoEdicaoNum === edicaoNum
+  const edicaoAttr = edicoes?.data?.[0]?.attributes
+  // Votação pública: além da edição atual, tem datas próprias no painel.
+  const votacao = edicaoAtiva ? estadoVotacao(edicaoAttr) : "encerrada"
   // Candidaturas feitas com a ficha da 8ª edição (equipa em lista livre);
   // as antigas continuam a mostrar os campos fixos de equipa e datas.
   const novaFicha = (attr.equipa ?? []).length > 0
@@ -324,8 +328,8 @@ const VpublicaDetalhes = ({ edicoes, social, contato, inscricao, navbar }: any) 
           </SectionPanel>
 
           {/* Avaliação do Júri — só júri */}
-          {!loading && isJury && (
-            <SectionPanel title="Avaliação dos Jurados" subtitle="Notas por critério de cada jurado">
+          {!loading && isJurado(role) && (
+            <SectionPanel title="A sua avaliação" subtitle="Só o próprio jurado e a organização veem esta nota">
               <p style={{ fontFamily: FONT, fontSize: "0.968rem", color: INK_SOFT, marginBottom: "1.25rem" }}>
                 Categoria: <strong style={{ color: INK, fontWeight: 700 }}>{attr.categoria}</strong>
               </p>
@@ -333,14 +337,20 @@ const VpublicaDetalhes = ({ edicoes, social, contato, inscricao, navbar }: any) 
                 edicaoId={edicoes?.data?.[0]?.id}
                 inscricaoId={inscricao.data.id}
                 userId={nhaId}
-                encerrada={!votacaoAberta}
+                encerrada={!edicaoAtiva}
               />
             </SectionPanel>
           )}
 
           {/* Votação Pública */}
           <SectionPanel title="Votação Pública" subtitle="Dê o seu voto a este trabalho">
-            {loading ? null : !votacaoAberta ? (
+            {loading ? null : votacao === "por_abrir" ? (
+              <p style={{ fontFamily: FONT, fontSize: "0.99rem", color: INK_SOFT, margin: 0, lineHeight: 1.6 }}>
+                {edicaoAttr?.votacao_inicio
+                  ? `A votação pública abre a ${dataVotacao(edicaoAttr.votacao_inicio)}.`
+                  : "A votação pública ainda não abriu. A data será anunciada em breve."}
+              </p>
+            ) : votacao === "encerrada" ? (
               <p style={{ fontFamily: FONT, fontSize: "0.99rem", color: INK_SOFT, margin: 0, lineHeight: 1.6 }}>
                 A votação pública {projetoEdicaoNum ? `da ${projetoEdicaoNum}ª edição ` : ""}está encerrada.
               </p>

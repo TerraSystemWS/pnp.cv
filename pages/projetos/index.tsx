@@ -1,5 +1,6 @@
 import Layout from "../../components/Layout"
 import { fetcher } from "../../lib/api"
+import { fetchAll } from "../../lib/fetchAll"
 import { parseNavbar } from "../../lib/parseNavbar"
 import Link from "next/link"
 import Head from "next/head"
@@ -192,13 +193,19 @@ export async function getServerSideProps({ query }: any) {
   )
 
   try {
+    const edicoes = await fetcher(`${api_link}/api/edicoes?populate[categoria][fields]=titulo,id&${queri}`)
+    // Trabalhos antigos não têm edição associada: continuam a aparecer pela
+    // categoria, como até aqui.
+    const filters = {
+      $or: [{ edicoes: { id: { $eq: edicoes?.data?.[0]?.id ?? 0 } } }, { edicoes: { id: { $null: true } } }],
+    }
+
     const results = await Promise.allSettled([
-      fetcher(`${api_link}/api/edicoes?populate[categoria][fields]=titulo,id&${queri}`),
       fetcher(`${api_link}/api/contato`),
       fetcher(`${api_link}/api/menus?populate=deep`),
-      fetcher(`${api_link}/api/inscricoes?populate=*`),
+      fetchAll("/api/inscricoes", { filters, fields: ["nome_projeto", "categoria", "sede"] }),
     ])
-    const [edicoes, contato, menus, inscritos] = results.map((r: any) => {
+    const [contato, menus, inscritos] = results.map((r: any) => {
       if (r.status === "fulfilled") return r.value
       console.error("Endpoint failed:", r.reason)
       return null

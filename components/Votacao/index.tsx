@@ -40,7 +40,7 @@ const Votacao = ({ edicaoId, inscricaoId, userId, encerrada = false }: any) => {
   // });
 
   useEffect(() => {
-    getAvaliacaos(inscricaoId, userId, jwt)
+    getAvaliacaos(inscricaoId, jwt)
       .then((avaliacao2) => {
         setAvaliacao(avaliacao2) // Atualize o estado com a avaliação
       })

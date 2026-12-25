@@ -24,6 +24,7 @@ interface MinhaInscricao {
   submetida_em: string | null
   confirmada_em: string | null
   expira_em: string | null
+  correcao_pedida_em?: string | null
 }
 
 const Inscreve = ({ social, contato, edicao, navbar }: any) => {
@@ -360,8 +361,14 @@ const Inscreve = ({ social, contato, edicao, navbar }: any) => {
 
               {router.query.confirmada === "1" && (
                 <div style={{ marginBottom: "1.25rem", padding: "0.85rem 1.25rem", background: `${GOLD}14`, border: `1px solid ${GOLD}`, borderRadius: "8px", color: INK, fontSize: "0.95rem", fontWeight: 700 }}>
-                  ✓ Candidatura confirmada com sucesso. Obrigado pela sua participação!
+                  ✓ Candidatura confirmada. Falta só o pagamento da taxa de inscrição, se a sua categoria não for isenta.
                 </div>
+              )}
+
+              {(minhas ?? []).some((m) => m.confirmada_em) && (
+                <Link href="/inscricao/pagamento" className="pnp-btn" style={{ display: "block", textAlign: "center", textDecoration: "none", margin: "0 0 1.25rem" }}>
+                  Pagamento da taxa de inscrição →
+                </Link>
               )}
 
               {minhas === null ? (
@@ -393,7 +400,7 @@ const Inscreve = ({ social, contato, edicao, navbar }: any) => {
                         </span>
                         {diasRestantes(m) !== null && (
                           <span style={{ fontSize: "0.78rem", fontWeight: 700, color: (diasRestantes(m) ?? 0) <= 2 ? "#c0392b" : INK_SOFT }}>
-                            {diasRestantes(m) === 0 ? "Expira hoje" : `Expira em ${diasRestantes(m)} dia${diasRestantes(m) === 1 ? "" : "s"}`}
+                            {diasRestantes(m) === 0 ? "Último dia" : `${m.correcao_pedida_em ? "Faltam" : "Expira em"} ${diasRestantes(m)} dia${diasRestantes(m) === 1 ? "" : "s"}`}
                           </span>
                         )}
                       </div>

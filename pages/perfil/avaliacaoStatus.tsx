@@ -1,5 +1,6 @@
 import Layout from "../../components/Layout"
 import { fetcher } from "../../lib/api"
+import { fetchAll } from "../../lib/fetchAll"
 import { parseNavbar } from "../../lib/parseNavbar"
 import Head from "next/head"
 import { useFetchUser } from "../../lib/authContext"
@@ -8,7 +9,7 @@ import qs from "qs"
 import { useRouter } from "next/router"
 import UserProfileCard from "../../components/custom/sidemenu"
 import EdicaoPicker from "../../components/custom/EdicaoPicker"
-import { hasJuryAccess } from "../../lib/roles"
+import { isResponsavel } from "../../lib/roles"
 import { getTokenFromLocalCookie, getTokenFromServerCookie } from "../../lib/auth"
 import { getEdicoesDisponiveis, resolveEdicaoSelecionada } from "../../lib/edicoes"
 import { GOLD_DARK, INK, INK_SOFT, BG, BG_ALT, CARD, BORDER, FONT, FONT_IMPORT } from "../../lib/theme"
@@ -46,9 +47,9 @@ const Avaliacao = ({
     }
   }, [user, loading, router])
 
-  // Só jurados e responsáveis podem ver o resultado da avaliação
+  // Só a organização vê as notas de todos os jurados
   useEffect(() => {
-    if (!loading && user && !hasJuryAccess(role)) {
+    if (!loading && user && !isResponsavel(role)) {
       router.push("/perfil")
     }
   }, [user, role, loading, router])
@@ -174,10 +175,10 @@ const Avaliacao = ({
       </div>
 
       <div style={{ background: BG, padding: "3rem 2rem 6rem", fontFamily: FONT }}>
-        <div className="grid grid-cols-4 sm:grid-cols-12 gap-6" style={{ maxWidth: "1200px", margin: "0 auto" }}>
+        <div className="grid grid-cols-4 md:grid-cols-12 gap-6" style={{ maxWidth: "1200px", margin: "0 auto" }}>
           <UserProfileCard user={user} role={role} />
 
-          <div className="col-span-4 sm:col-span-9">
+          <div className="col-span-4 md:col-span-9">
             <EdicaoPicker
               edicoes={edicoesDisponiveis}
               selecionada={edicaoSelecionada}
@@ -254,28 +255,22 @@ export async function getServerSideProps({ query, req }: any) {
       { filters: { N_Edicao: { $eq: edicaoSelecionada } } },
       { encodeValuesOnly: true }
     )
-    const inscritosQuery = qs.stringify(
-      { filters: { edicoes: { N_Edicao: { $eq: edicaoSelecionada } } }, populate: "*" },
-      { encodeValuesOnly: true }
-    )
-    const avaliacoesQuery = qs.stringify(
-      {
-        filters: { inscricoe: { edicoes: { N_Edicao: { $eq: edicaoSelecionada } } } },
-        populate: { user_id: { fields: ["id"] }, inscricoe: { fields: "*" } },
-        pagination: { page: 1, pageSize: 500 },
-      },
-      { encodeValuesOnly: true }
-    )
+    const inscritosQuery = { filters: { edicoes: { N_Edicao: { $eq: edicaoSelecionada } } }, populate: "*" }
+    const avaliacoesQuery = {
+      filters: { inscricoe: { edicoes: { N_Edicao: { $eq: edicaoSelecionada } } } },
+      populate: { user_id: { fields: ["id"] }, inscricoe: { fields: "*" } },
+    }
 
     const results = await Promise.allSettled([
       fetcher(
-        `${api_link}/api/edicoes?populate[categoria][fields]=titulo,id&[populate][inscricoes][fields]=titulo&${edicaoQuery}`
+        `${api_link}/api/edicoes?populate[categoria][fields]=titulo,id&${edicaoQuery}`
       ),
       fetcher(`${api_link}/api/contato`),
       fetcher(`${api_link}/api/menus?populate=deep`),
-      fetcher(`${api_link}/api/inscricoes?${inscritosQuery}`),
-      fetcher(
-        `${api_link}/api/avaliacaos?${avaliacoesQuery}`,
+      fetchAll("/api/inscricoes", inscritosQuery),
+      fetchAll(
+        "/api/avaliacaos",
+        avaliacoesQuery,
         jwt ? { headers: { Authorization: `Bearer ${jwt}` } } : {}
       ),
     ])

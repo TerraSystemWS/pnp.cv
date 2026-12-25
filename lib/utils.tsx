@@ -47,9 +47,10 @@ export async function verificarEmail(email: string): Promise<unknown | null> {
   }
 }
 
-export async function getAvaliacaos(inscricaoId: number, userId: number, jwt?: string) {
+// Avaliação do próprio jurado a este trabalho — o servidor só lhe devolve as suas.
+export async function getAvaliacaos(inscricaoId: number, jwt?: string) {
   try {
-    const path = `/api/avaliacaos?populate[user_id][fields]=id&populate[inscricoe][fields]=id&filters[user_id][id][$eq]=${userId}&filters[inscricoe][id][$eq]=${inscricaoId}&pagination[pageSize]=1`
+    const path = `/api/avaliacaos?filters[inscricoe][id][$eq]=${inscricaoId}&pagination[pageSize]=1`
     const data = jwt ? await apiClient.getWithAuth(path, jwt) : await apiClient.get(path)
 
     const avaliacao = data.data?.[0]

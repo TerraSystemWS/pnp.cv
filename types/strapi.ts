@@ -115,6 +115,8 @@ export interface Inscricao {
   submetida_em?: string | null
   confirmada_em?: string | null
   expira_em?: string | null
+  correcao_pedida_em?: string | null
+  correcao_nota?: string | null
 }
 
 export interface Avaliacao {

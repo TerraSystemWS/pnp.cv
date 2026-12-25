@@ -129,10 +129,10 @@ const Perfil = ({ social, contato, navbar }: any) => {
       </div>
 
       <div style={{ background: BG, padding: "4rem 2rem 6rem", fontFamily: FONT }}>
-        <div className="grid grid-cols-4 sm:grid-cols-12 gap-6" style={{ maxWidth: "1200px", margin: "0 auto" }}>
+        <div className="grid grid-cols-4 md:grid-cols-12 gap-6" style={{ maxWidth: "1200px", margin: "0 auto" }}>
           <UserProfileCard user={user} role={role} />
 
-          <div className="col-span-4 sm:col-span-9" style={{ display: "flex", flexDirection: "column", gap: "1.5rem" }}>
+          <div className="col-span-4 md:col-span-9" style={{ display: "flex", flexDirection: "column", gap: "1.5rem" }}>
 
             {/* Dados da conta */}
             <div className="perfil-card">

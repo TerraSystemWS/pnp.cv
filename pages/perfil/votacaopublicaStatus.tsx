@@ -1,10 +1,10 @@
 import Layout from "../../components/Layout"
 import { fetcher } from "../../lib/api"
+import { fetchAll } from "../../lib/fetchAll"
 import { parseNavbar } from "../../lib/parseNavbar"
 import Head from "next/head"
 import { useFetchUser } from "../../lib/authContext"
 import Router from "next/router"
-import qs from "qs"
 import UserProfileCard from "../../components/custom/sidemenu"
 import EdicaoPicker from "../../components/custom/EdicaoPicker"
 import { hasJuryAccess } from "../../lib/roles"
@@ -179,10 +179,10 @@ const VotacaoPublicaStatus = ({ social, contato, Vpublica, navbar, edicoesDispon
       </div>
 
       <div style={{ background: BG, padding: "3rem 2rem 6rem", fontFamily: FONT }}>
-        <div className="grid grid-cols-4 sm:grid-cols-12 gap-6" style={{ maxWidth: "1200px", margin: "0 auto" }}>
+        <div className="grid grid-cols-4 md:grid-cols-12 gap-6" style={{ maxWidth: "1200px", margin: "0 auto" }}>
           <UserProfileCard user={user} role={role} />
 
-          <div className="col-span-4 sm:col-span-9">
+          <div className="col-span-4 md:col-span-9">
             <EdicaoPicker
               edicoes={edicoesDisponiveis}
               selecionada={edicaoSelecionada}
@@ -226,25 +226,18 @@ export const getServerSideProps = async ({ query: routerQuery, req }: any) => {
     const edicoesDisponiveis = await getEdicoesDisponiveis()
     const edicaoSelecionada = resolveEdicaoSelecionada(routerQuery.edicao, edicoesDisponiveis)
 
-    const query = qs.stringify(
-      {
-        fields: ["nome_completo", "categoria", "nome_projeto"],
-        filters: { edicoes: { N_Edicao: { $eq: edicaoSelecionada } } },
-        populate: {
-          votacao_publicas: {
-            fields: ["id"],
-          },
-        },
-      },
-      { encodeValuesOnly: true }
-    )
+    const query = {
+      fields: ["nome_completo", "categoria", "nome_projeto"],
+      filters: { edicoes: { N_Edicao: { $eq: edicaoSelecionada } } },
+      populate: { votacao_publicas: { fields: ["id"] } },
+    }
 
     // Fetch all data concurrently
     const results = await Promise.allSettled([
       fetcher(`${api_link}/api/contato`),
       fetcher(`${api_link}/api/menus?populate=deep`),
       // Com o token do júri: os votos (votacao_publicas) só são legíveis por jurados.
-      fetcher(`${api_link}/api/inscricoes?${query}`, jwt ? { headers: { Authorization: `Bearer ${jwt}` } } : {}),
+      fetchAll("/api/inscricoes", query, jwt ? { headers: { Authorization: `Bearer ${jwt}` } } : {}),
     ])
     const [contato, menus, inscricoes] = results.map((r: any) => {
       if (r.status === "fulfilled") return r.value

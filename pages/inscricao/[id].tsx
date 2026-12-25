@@ -51,7 +51,9 @@ const Inscrever = ({ social, contato, edicao, navbar, inscricao }: Props) => {
   const categorias: Categoria[] = (edicao?.data?.[0]?.attributes?.categoria ?? []).filter((c) => isCategoriaCandidatavel(c.titulo))
   const url = attrs?.url ?? ""
   // Depois de submetida (ou aceite pela organização) a candidatura fica só de leitura.
-  const readOnly = !!attrs?.publishedAt || !!attrs?.submetida_em
+  // O mesmo depois do prazo, para as que ficaram por corrigir.
+  const foraDoPrazo = !!attrs?.expira_em && new Date(attrs.expira_em).getTime() < Date.now()
+  const readOnly = !!attrs?.publishedAt || !!attrs?.submetida_em || foraDoPrazo
   const estado = getEstado(attrs ?? {})
   const dias = diasRestantes(attrs ?? {})
   const [submitting, setSubmitting] = useState(false)
@@ -248,6 +250,8 @@ const Inscrever = ({ social, contato, edicao, navbar, inscricao }: Props) => {
             ? "A candidatura foi submetida e confirmada. Já não pode ser alterada."
             : estado === "aguarda"
             ? "A candidatura foi submetida e já não pode ser alterada. Falta confirmá-la no email."
+            : estado === "correcao"
+            ? "A organização pediu uma correção. Altere o que for preciso e volte a submeter."
             : "Pode voltar a esta candidatura a qualquer momento em \"As minhas candidaturas\"."}
         </p>
       </div>
@@ -277,8 +281,18 @@ const Inscrever = ({ social, contato, edicao, navbar, inscricao }: Props) => {
         </div>
       </div>
 
+      {/* ── Correção pedida pela organização ── */}
+      {estado === "correcao" && attrs?.correcao_nota && (
+        <div style={{ background: "#fdf3e1", borderBottom: "1px solid #d9a441" }}>
+          <div style={{ maxWidth: "860px", margin: "0 auto", padding: "1rem 2rem", fontFamily: FONT, color: INK, fontSize: "0.95rem", lineHeight: 1.55 }}>
+            <strong>{foraDoPrazo ? "O prazo para corrigir terminou." : "Correção pedida pela organização:"}</strong>
+            <p style={{ margin: "0.3rem 0 0", whiteSpace: "pre-line", overflowWrap: "anywhere" }}>{attrs.correcao_nota}</p>
+          </div>
+        </div>
+      )}
+
       {/* ── Prazo de confirmação (visível em todos os passos) ── */}
-      {dias !== null && attrs?.expira_em && (
+      {dias !== null && attrs?.expira_em && !foraDoPrazo && (
         <div style={{ background: dias <= 2 ? "#c0392b0d" : `${GOLD}14`, borderBottom: `1px solid ${dias <= 2 ? "#c0392b33" : `${GOLD}55`}` }}>
           <div style={{ maxWidth: "860px", margin: "0 auto", padding: "0.9rem 2rem", display: "flex", alignItems: "center", justifyContent: "space-between", gap: "1rem", flexWrap: "wrap" }}>
             <p style={{ fontFamily: FONT, fontSize: "0.92rem", color: INK, margin: 0, lineHeight: 1.5 }}>
@@ -287,8 +301,8 @@ const Inscrever = ({ social, contato, edicao, navbar, inscricao }: Props) => {
               </strong>
               {" — "}
               {estado === "aguarda"
-                ? <>enviámos um email para <strong>{attrs.email}</strong>. Confirme a candidatura até {formatPrazo(attrs.expira_em)}, caso contrário será eliminada.</>
-                : <>conclua a candidatura e confirme-a no email que lhe enviaremos até {formatPrazo(attrs.expira_em)} (fim das candidaturas desta edição), caso contrário será eliminada.</>}
+                ? <>enviámos um email para <strong>{attrs.email}</strong>. Confirme a candidatura até {formatPrazo(attrs.expira_em)}{attrs.correcao_pedida_em ? "." : ", caso contrário será eliminada."}</>
+                : <>conclua a candidatura e confirme-a no email que lhe enviaremos até {formatPrazo(attrs.expira_em)} (fim das candidaturas desta edição){attrs.correcao_pedida_em ? "." : ", caso contrário será eliminada."}</>}
             </p>
             {estado === "aguarda" && (
               <button

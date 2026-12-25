@@ -1,7 +1,7 @@
 import React from "react"
 import Link from "next/link"
 import { useRouter } from "next/router"
-import { hasJuryAccess } from "../../lib/roles"
+import { hasJuryAccess, isJurado, isResponsavel } from "../../lib/roles"
 import { GOLD, GOLD_DARK, INK, INK_SOFT, CARD, BG_ALT, BORDER, FONT } from "../../lib/theme"
 
 interface UserProfileCardProps {
@@ -21,14 +21,15 @@ const UserProfileCard = ({ user, role }: UserProfileCardProps) => {
 
   const accessLinks: (AccessLink | null)[] = [
     { href: "/perfil", label: "Perfil" },
-    hasJuryAccess(role) ? { href: "/perfil/avaliacao", label: "Avaliar Projetos" } : null,
+    isResponsavel(role) ? { href: "/perfil/candidaturas", label: "Candidaturas" } : null,
+    isJurado(role) ? { href: "/perfil/avaliacao", label: "Avaliar Projetos" } : null,
     hasJuryAccess(role) ? { href: "/perfil/votacaopublicaStatus", label: "Resultado da Votação Pública" } : null,
-    hasJuryAccess(role) ? { href: "/perfil/avaliacaoStatus", label: "Resultado da Avaliação dos Jurados" } : null,
+    isResponsavel(role) ? { href: "/perfil/avaliacaoStatus", label: "Resultado da Avaliação dos Jurados" } : null,
   ]
   const filteredLinks = accessLinks.filter((link): link is AccessLink => link !== null)
 
   return (
-    <div className="col-span-4 sm:col-span-3">
+    <div className="col-span-4 md:col-span-3">
       <div style={{ background: CARD, border: `1px solid ${BORDER}`, borderRadius: "16px", padding: "2rem 1.5rem", fontFamily: FONT }}>
         <div style={{ display: "flex", flexDirection: "column", alignItems: "center", marginBottom: "1.5rem" }}>
           <div style={{

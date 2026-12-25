@@ -6,12 +6,14 @@ interface EstadoInput {
   submetida_em?: string | null
   confirmada_em?: string | null
   expira_em?: string | null
+  correcao_pedida_em?: string | null
 }
 
-export type Estado = "preparacao" | "aguarda" | "confirmada" | "aceite"
+export type Estado = "preparacao" | "correcao" | "aguarda" | "confirmada" | "aceite"
 
 export const ESTADO_LABEL: Record<Estado, string> = {
   preparacao: "Em preparação",
+  correcao: "Correção pedida",
   aguarda: "Aguarda confirmação",
   confirmada: "Confirmada",
   aceite: "Aceite",
@@ -21,6 +23,7 @@ export function getEstado(i: EstadoInput): Estado {
   if (i.publishedAt) return "aceite"
   if (i.confirmada_em) return "confirmada"
   if (i.submetida_em) return "aguarda"
+  if (i.correcao_pedida_em) return "correcao"
   return "preparacao"
 }
 
@@ -54,8 +57,9 @@ export function isCategoriaCandidatavel(titulo?: string | null) {
   return !/grande premio|premio publico/.test(t)
 }
 
+// Sempre na hora de Cabo Verde: noutro fuso, o fim de dia 31 já é dia 1.
 export function formatPrazo(expira_em: string) {
-  return new Date(expira_em).toLocaleDateString("pt-PT", { day: "numeric", month: "long" })
+  return new Date(expira_em).toLocaleDateString("pt-PT", { day: "numeric", month: "long", timeZone: "Atlantic/Cape_Verde" })
 }
 
 // Meios de divulgação da ficha de inscrição (lista para escolher).

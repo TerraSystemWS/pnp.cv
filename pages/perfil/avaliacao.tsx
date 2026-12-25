@@ -1,5 +1,6 @@
 import Layout from "../../components/Layout"
 import { fetcher } from "../../lib/api"
+import { fetchAll } from "../../lib/fetchAll"
 import { parseNavbar } from "../../lib/parseNavbar"
 import Link from "next/link"
 import Head from "next/head"
@@ -11,7 +12,7 @@ import { useRouter } from "next/router"
 import UserProfileCard from "../../components/custom/sidemenu"
 import EdicaoPicker from "../../components/custom/EdicaoPicker"
 import { getIdFromLocalCookie, getTokenFromLocalCookie } from "../../lib/auth"
-import { hasJuryAccess } from "../../lib/roles"
+import { isJurado } from "../../lib/roles"
 import { getEdicoesDisponiveis, resolveEdicaoSelecionada } from "../../lib/edicoes"
 import { GOLD, GOLD_DARK, INK, INK_SOFT, BG, BG_ALT, CARD, BORDER, FONT, FONT_IMPORT } from "../../lib/theme"
 
@@ -58,9 +59,9 @@ const Avaliacao = ({
     }
   }, [user, loading, router])
 
-  // Só jurados e responsáveis podem avaliar projetos
+  // Só jurados podem avaliar projetos
   useEffect(() => {
-    if (!loading && user && !hasJuryAccess(role)) {
+    if (!loading && user && !isJurado(role)) {
       router.push("/perfil")
     }
   }, [user, role, loading, router])
@@ -73,7 +74,6 @@ const Avaliacao = ({
           inscritos.map(async (inscricao: any) => {
             const avaliacao = await getAvaliacaos(
               inscricao.id,
-              Number(userId),
               getTokenFromLocalCookie()
             )
             return {
@@ -127,10 +127,10 @@ const Avaliacao = ({
       </div>
 
       <div style={{ background: BG, padding: "3rem 2rem 6rem", fontFamily: FONT }}>
-        <div className="grid grid-cols-4 sm:grid-cols-12 gap-6" style={{ maxWidth: "1200px", margin: "0 auto" }}>
+        <div className="grid grid-cols-4 md:grid-cols-12 gap-6" style={{ maxWidth: "1200px", margin: "0 auto" }}>
           <UserProfileCard user={user} role={role} />
 
-          <div className="col-span-4 sm:col-span-9">
+          <div className="col-span-4 md:col-span-9">
             <EdicaoPicker
               edicoes={edicoesDisponiveis}
               selecionada={edicaoSelecionada}
@@ -226,18 +226,15 @@ export async function getServerSideProps({ query }: any) {
       { filters: { N_Edicao: { $eq: edicaoSelecionada } } },
       { encodeValuesOnly: true }
     )
-    const inscritosQuery = qs.stringify(
-      { filters: { edicoes: { N_Edicao: { $eq: edicaoSelecionada } } }, populate: "*" },
-      { encodeValuesOnly: true }
-    )
+    const inscritosQuery = { filters: { edicoes: { N_Edicao: { $eq: edicaoSelecionada } } }, populate: "*" }
 
     const results = await Promise.allSettled([
       fetcher(
-        `${api_link}/api/edicoes?populate[categoria][fields]=titulo,id&[populate][inscricoes][fields]=titulo&${edicaoQuery}`
+        `${api_link}/api/edicoes?populate[categoria][fields]=titulo,id&${edicaoQuery}`
       ),
       fetcher(`${api_link}/api/contato`),
       fetcher(`${api_link}/api/menus?populate=deep`),
-      fetcher(`${api_link}/api/inscricoes?${inscritosQuery}`),
+      fetchAll("/api/inscricoes", inscritosQuery),
     ])
     const [edicoes, contato, menus, inscritos] = results.map((r: any) => {
       if (r.status === "fulfilled") return r.value
