@@ -11,7 +11,7 @@ import { useFetchUser } from "../../lib/authContext"
 import { hasJuryAccess } from "../../lib/roles"
 import { useEffect, useState } from "react"
 import { GOLD, GOLD_DARK, INK, INK_SOFT, BG, BG_ALT, CARD, BORDER, FONT, FONT_IMPORT } from "../../lib/theme"
-import { getEstado, ESTADO_LABEL, diasRestantes, fimDoDia, inicioDoDia } from "../../lib/inscricaoStatus"
+import { getEstado, rotuloEstado, AVISO_VALIDADE, EstadoPagamento, diasRestantes, fimDoDia, inicioDoDia } from "../../lib/inscricaoStatus"
 
 const api_link = process.env.NEXT_PUBLIC_STRAPI_URL
 
@@ -33,6 +33,7 @@ const Inscreve = ({ social, contato, edicao, navbar }: any) => {
   const reservado = hasJuryAccess(role)
   const router = useRouter()
   const [minhas, setMinhas] = useState<MinhaInscricao[] | null>(null)
+  const [pagamentos, setPagamentos] = useState<Record<number, EstadoPagamento>>({})
   const [creating, setCreating] = useState(false)
 
   const fmt = (d: Date) =>
@@ -56,6 +57,12 @@ const Inscreve = ({ social, contato, edicao, navbar }: any) => {
         console.error("Erro ao carregar candidaturas:", err)
         setMinhas([])
       })
+    // Sem esta resposta a lista mostra só "Confirmada".
+    apiClient
+      .getWithAuth("/api/inscricoes/mine/pagamento", jwt)
+      .then((res: { data: { candidaturas: { id: number; estado: EstadoPagamento }[] } }) =>
+        setPagamentos(Object.fromEntries(res.data.candidaturas.map((c) => [c.id, c.estado]))))
+      .catch((err: unknown) => console.error("Erro ao carregar pagamentos:", err))
   }, [user, loading, reservado])
 
   const novaCandidatura = async () => {
@@ -373,7 +380,7 @@ const Inscreve = ({ social, contato, edicao, navbar }: any) => {
 
               {router.query.confirmada === "1" && (
                 <div style={{ marginBottom: "1.25rem", padding: "0.85rem 1.25rem", background: `${GOLD}14`, border: `1px solid ${GOLD}`, borderRadius: "8px", color: INK, fontSize: "0.95rem", fontWeight: 700 }}>
-                  ✓ Candidatura confirmada. Falta só o pagamento da taxa de inscrição, se a sua categoria não for isenta.
+                  ✓ Candidatura confirmada. {AVISO_VALIDADE}
                 </div>
               )}
 
@@ -408,7 +415,7 @@ const Inscreve = ({ social, contato, edicao, navbar }: any) => {
                       </div>
                       <div style={{ display: "flex", flexDirection: "column", alignItems: "flex-end", gap: "0.3rem", flexShrink: 0 }}>
                         <span className="pnp-badge" style={getEstado(m) === "aceite" || getEstado(m) === "confirmada" ? { background: `${GOLD}22`, borderColor: GOLD } : undefined}>
-                          {ESTADO_LABEL[getEstado(m)]}
+                          {rotuloEstado(getEstado(m), pagamentos[m.id])}
                         </span>
                         {diasRestantes(m) !== null && (
                           <span style={{ fontSize: "0.78rem", fontWeight: 700, color: (diasRestantes(m) ?? 0) <= 2 ? "#c0392b" : INK_SOFT }}>

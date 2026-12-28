@@ -7,7 +7,7 @@ import { IncomingMessage } from "http"
 import Swal from "sweetalert2"
 import { fetcher, apiClient, ApiError } from "../../lib/api"
 import { getTokenFromServerCookie, getTokenFromLocalCookie } from "../../lib/auth"
-import { getEstado, ESTADO_LABEL, diasRestantes, formatPrazo, isCategoriaCandidatavel } from "../../lib/inscricaoStatus"
+import { getEstado, rotuloEstado, EstadoPagamento, diasRestantes, formatPrazo, isCategoriaCandidatavel } from "../../lib/inscricaoStatus"
 import { parseNavbar } from "../../lib/parseNavbar"
 import { useFetchUser } from "../../lib/authContext"
 import FichaInscricaoForm from "../../components/Inscrever/FichaInscricaoForm"
@@ -42,6 +42,13 @@ const STEPS = [
   { label: "Documentos",     desc: "Ficheiros do trabalho" },
 ]
 
+const TEXTO_PAGAMENTO: Record<EstadoPagamento, string> = {
+  pendente: "A inscrição só é válida depois de a organização confirmar o pagamento. O comprovativo envia-se na página de pagamento.",
+  em_verificacao: "Recebemos o comprovativo. A inscrição fica válida quando a organização confirmar o pagamento.",
+  pago: "O pagamento foi confirmado.",
+  isento: "Esta categoria não paga taxa de inscrição.",
+}
+
 const Inscrever = ({ social, contato, edicao, navbar, inscricao }: Props) => {
   const { user } = useFetchUser()
   const router = useRouter()
@@ -57,6 +64,8 @@ const Inscrever = ({ social, contato, edicao, navbar, inscricao }: Props) => {
   const readOnly = !!attrs?.publishedAt || !!attrs?.submetida_em || foraDoPrazo
   const estado = getEstado(attrs ?? {})
   const dias = diasRestantes(attrs ?? {})
+  const candidaturaId = inscricao.data?.id
+  const [pagamento, setPagamento] = useState<EstadoPagamento>()
   const [submitting, setSubmitting] = useState(false)
   const [resending, setResending] = useState(false)
 
@@ -74,6 +83,16 @@ const Inscrever = ({ social, contato, edicao, navbar, inscricao }: Props) => {
     setSaveStatus("idle")
     setEmptyWarning(false)
   }, [activeStep])
+
+  useEffect(() => {
+    const jwt = getTokenFromLocalCookie()
+    if (estado !== "confirmada" || !jwt) return
+    apiClient
+      .getWithAuth("/api/inscricoes/mine/pagamento", jwt)
+      .then((res: { data: { candidaturas: { id: number; estado: EstadoPagamento }[] } }) =>
+        setPagamento(res.data.candidaturas.find((c) => c.id === candidaturaId)?.estado))
+      .catch((err: unknown) => console.error("Erro ao carregar pagamento:", err))
+  }, [estado, candidaturaId])
 
   // Os mesmos requisitos que o servidor exige ao submeter.
   const stepDone = [
@@ -240,7 +259,7 @@ const Inscrever = ({ social, contato, edicao, navbar, inscricao }: Props) => {
             Nº {inscricao.data?.id}
           </span>
           <span style={{ fontFamily: FONT, fontSize: "0.95rem", fontWeight: 700, color: INK }}>
-            {ESTADO_LABEL[estado]}
+            {rotuloEstado(estado, pagamento)}
           </span>
         </div>
 
@@ -248,14 +267,14 @@ const Inscrever = ({ social, contato, edicao, navbar, inscricao }: Props) => {
           {estado === "aceite"
             ? "A candidatura já foi aceite pela organização e não pode ser alterada."
             : estado === "confirmada"
-            ? "A candidatura foi submetida e confirmada. Já não pode ser alterada. O comprovativo envia-se na página de pagamento."
+            ? `A candidatura foi submetida e confirmada. Já não pode ser alterada. ${TEXTO_PAGAMENTO[pagamento ?? "pendente"]}`
             : estado === "aguarda"
             ? "A candidatura foi submetida e já não pode ser alterada. Falta confirmá-la no email; o pagamento faz-se depois disso."
             : estado === "correcao"
             ? "A organização pediu uma correção. Altere o que for preciso e volte a submeter."
             : "Pode voltar a esta candidatura a qualquer momento em \"As minhas candidaturas\"."}
         </p>
-        {estado === "confirmada" && (
+        {estado === "confirmada" && (!pagamento || pagamento === "pendente") && (
           <Link
             href="/inscricao/pagamento"
             style={{ display: "inline-block", marginTop: "1.25rem", padding: "0.8rem 1.75rem", background: GOLD, color: "#fff", borderRadius: "100px", fontFamily: FONT, fontSize: "0.95rem", fontWeight: 700, textDecoration: "none" }}

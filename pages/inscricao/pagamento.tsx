@@ -6,10 +6,9 @@ import { getTokenFromLocalCookie, openLogin } from "../../lib/auth"
 import { useFetchUser } from "../../lib/authContext"
 import { uploadInChunks } from "../../lib/chunkedUpload"
 import { escudos } from "../../lib/gestao"
+import { AVISO_VALIDADE, EstadoPagamento } from "../../lib/inscricaoStatus"
 import { getLayoutProps } from "../../lib/layoutProps"
 import { BORDER, GOLD_DARK, INK, INK_SOFT } from "../../lib/theme"
-
-type EstadoPagamento = "pendente" | "em_verificacao" | "pago" | "isento"
 
 interface Pagamento {
   edicao: number | null
@@ -136,6 +135,7 @@ const PagamentoPage = ({ social, contato, navbar }: any) => {
         </div>
       ) : (
         <>
+          {porPagar.length > 0 && <p className="acc-sub">{AVISO_VALIDADE}</p>}
           <Titulo>As suas candidaturas</Titulo>
           {candidaturas.map((c) => (
             <div key={c.id} style={{ padding: "0.7rem 0", borderBottom: `1px solid ${BORDER}` }}>

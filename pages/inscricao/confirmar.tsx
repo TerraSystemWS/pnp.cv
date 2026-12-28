@@ -4,6 +4,7 @@ import { useRouter } from "next/router"
 import AccountShell from "../../components/Conta/AccountShell"
 import { fetcher } from "../../lib/api"
 import { getTokenFromLocalCookie } from "../../lib/auth"
+import { AVISO_VALIDADE } from "../../lib/inscricaoStatus"
 import { getLayoutProps } from "../../lib/layoutProps"
 
 const api_link = process.env.NEXT_PUBLIC_STRAPI_URL
@@ -45,8 +46,7 @@ const ConfirmarCandidatura = ({ social, contato, navbar }: any) => {
       <AccountShell social={social} contato={contato} navbar={navbar} title="Candidatura confirmada">
         <div className="acc-alert acc-alert-ok">
           {done ? <>A candidatura <strong>{done}</strong> foi confirmada.</> : "A sua candidatura foi confirmada."}{" "}
-          Falta só o pagamento da taxa de inscrição, se a sua categoria não for isenta: entre na sua conta para ver os
-          dados bancários e enviar o comprovativo.
+          {AVISO_VALIDADE} Entre na sua conta para ver os dados bancários e enviar o comprovativo.
         </div>
         {/* Não abrir aqui o login: recarregaria esta página com o link já usado. */}
         <Link href="/inscricao/pagamento" className="acc-btn" style={{ display: "block", textAlign: "center", textDecoration: "none" }}>

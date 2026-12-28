@@ -27,6 +27,25 @@ export function getEstado(i: EstadoInput): Estado {
   return "preparacao"
 }
 
+// Estado do pagamento, tal como vem de /inscricoes/mine/pagamento.
+export type EstadoPagamento = "pendente" | "em_verificacao" | "pago" | "isento"
+
+const CONFIRMADA_LABEL: Record<EstadoPagamento, string> = {
+  pendente: "Falta o pagamento",
+  em_verificacao: "Pagamento em verificação",
+  pago: "Pago",
+  isento: ESTADO_LABEL.confirmada,
+}
+
+// A inscrição só é válida depois de o pagamento ser confirmado (regulamento),
+// por isso uma candidatura confirmada mostra o estado do pagamento.
+export function rotuloEstado(estado: Estado, pagamento?: EstadoPagamento): string {
+  return estado === "confirmada" && pagamento ? CONFIRMADA_LABEL[pagamento] : ESTADO_LABEL[estado]
+}
+
+export const AVISO_VALIDADE =
+  "A inscrição só é válida depois de a organização confirmar o pagamento da taxa. Talento Universitário e Talento Jovem são isentos."
+
 const diaCV = (value: string | Date) =>
   new Date(value).toLocaleDateString("en-CA", { timeZone: "Atlantic/Cape_Verde" }).split("-").map(Number)
 

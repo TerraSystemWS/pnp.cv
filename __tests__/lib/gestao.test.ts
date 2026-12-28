@@ -1,5 +1,5 @@
 import { CandidaturaResumo, escudos, filtrar, totais } from "../../lib/gestao"
-import { fimDoDia, formatPrazo, getEstado } from "../../lib/inscricaoStatus"
+import { fimDoDia, formatPrazo, getEstado, rotuloEstado } from "../../lib/inscricaoStatus"
 import { hasJuryAccess, isJurado, isResponsavel } from "../../lib/roles"
 
 const c = (x: Partial<CandidaturaResumo>): CandidaturaResumo => ({
@@ -51,5 +51,16 @@ describe("gestão de candidaturas", () => {
     const pedida = { correcao_pedida_em: "2027-01-10T00:00:00Z" }
     expect(getEstado(pedida)).toBe("correcao")
     expect(getEstado({ ...pedida, submetida_em: "2027-01-11T00:00:00Z" })).toBe("aguarda")
+  })
+})
+
+describe("rotuloEstado", () => {
+  it("mostra o pagamento só nas candidaturas confirmadas", () => {
+    expect(rotuloEstado("confirmada", "pendente")).toBe("Falta o pagamento")
+    expect(rotuloEstado("confirmada", "em_verificacao")).toBe("Pagamento em verificação")
+    expect(rotuloEstado("confirmada", "pago")).toBe("Pago")
+    expect(rotuloEstado("confirmada", "isento")).toBe("Confirmada")
+    expect(rotuloEstado("confirmada")).toBe("Confirmada")
+    expect(rotuloEstado("correcao", "pago")).toBe("Correção pedida")
   })
 })

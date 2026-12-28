@@ -224,7 +224,7 @@ export default function FileUploadSection({ url, apiLink, readOnly = false, exis
             "Bilhete de identidade e NIF (candidatura individual)",
             "BI, NIF e certificado de matrícula (estudante universitário)",
             "Ficha técnica do trabalho",
-            "O comprovativo de pagamento envia-se depois, na página de pagamento",
+            "O comprovativo de pagamento envia-se depois de confirmar a candidatura, na página de pagamento. A inscrição só é válida com o pagamento confirmado (exceto Talento Universitário e Talento Jovem)",
           ].map((item, i) => (
             <p key={i} style={{ fontFamily: "'DM Sans',sans-serif", fontSize: "0.935rem", color: INK_SOFT, margin: "0.3rem 0 0", display: "flex", gap: "0.5rem" }}>
               <span style={{ color: GOLD_DARK, flexShrink: 0 }}>·</span> {item}
