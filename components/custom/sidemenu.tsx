@@ -25,6 +25,7 @@ const UserProfileCard = ({ user, role }: UserProfileCardProps) => {
     isJurado(role) ? { href: "/perfil/avaliacao", label: "Avaliar Projetos" } : null,
     hasJuryAccess(role) ? { href: "/perfil/votacaopublicaStatus", label: "Resultado da Votação Pública" } : null,
     isResponsavel(role) ? { href: "/perfil/avaliacaoStatus", label: "Resultados do Júri" } : null,
+    isResponsavel(role) ? { href: "/perfil/documentacao", label: "Documentação" } : null,
   ]
   const filteredLinks = accessLinks.filter((link): link is AccessLink => link !== null)
 
