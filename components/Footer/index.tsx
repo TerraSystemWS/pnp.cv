@@ -20,19 +20,28 @@ interface FooterProps {
 
 const Footer: React.FC<FooterProps> = ({ rsocial, contato = null }) => {
   const contact = contato?.data?.attributes
-  const { register, handleSubmit } = useForm<{ email: string }>()
+  const { register, handleSubmit, reset, formState: { isSubmitting } } = useForm<{ email: string }>()
 
-  const onSubmit: SubmitHandler<{ email: string }> = async (data) => {
+  const onSubmit: SubmitHandler<{ email: string }> = async ({ email }) => {
     try {
-      const res = await fetch(`${process.env.NEXT_PUBLIC_STRAPI_URL}/newsletters`, {
+      const res = await fetch(`${process.env.NEXT_PUBLIC_STRAPI_URL}/api/newsletters`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ data }),
+        body: JSON.stringify({ data: { email: email.trim().toLowerCase() } }),
       })
-      if (res.ok) toast.success("E-mail enviado com sucesso!")
-      else toast.error("Erro no envio de email")
+      const erro = res.ok ? null : await res.json().catch(() => null)
+      // Um email repetido já está na lista: para quem subscreve, o resultado é o mesmo.
+      const jaSubscrito = /unique/i.test(erro?.error?.message ?? "")
+      if (res.ok || jaSubscrito) {
+        toast.success("Subscrição registada. Obrigado!")
+        reset()
+      } else if (res.status === 400) {
+        toast.error("Email inválido. Verifique e tente de novo.")
+      } else {
+        toast.error("Não foi possível subscrever. Tente mais tarde.")
+      }
     } catch {
-      toast.error("Erro de ligação.")
+      toast.error("Erro de ligação. Tente de novo.")
     }
   }
 
@@ -231,6 +240,7 @@ const Footer: React.FC<FooterProps> = ({ rsocial, contato = null }) => {
                 />
                 <button
                   type="submit"
+                  disabled={isSubmitting}
                   className="ft-nl-btn"
                   style={{
                     background: GOLD,
