@@ -91,7 +91,7 @@ A **edição atual** é a edição publicada com o número mais alto. Só nela s
 1. Criar a edição e preencher **N_Edicao** com o número.
 2. Definir as datas (ver abaixo).
 3. Acrescentar as **categorias**, com o nome igual ao do regulamento.
-4. Acrescentar o **júri** (foto, nome, título e descrição), o **regulamento** e os **documents** (o PDF).
+4. Acrescentar o **júri** (foto, nome, título e descrição), o **regulamento** e os **documents** (o PDF). Só aparecem no site os documentos com **publico** ligado (TRUE).
 5. Guardar e carregar em **Publish**.
 
 ### Datas

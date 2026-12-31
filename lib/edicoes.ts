@@ -30,3 +30,19 @@ export function resolveEdicaoSelecionada(
   if (requested && disponiveis.includes(requested)) return requested
   return disponiveis[0] ?? null
 }
+
+// Retira das edições os documentos com "publico" desligado no painel. Corre no
+// servidor, para o link do ficheiro também não ir nos dados da página.
+export function soDocumentosPublicos(edicoes: any) {
+  if (!Array.isArray(edicoes?.data)) return edicoes
+  return {
+    ...edicoes,
+    data: edicoes.data.map((e: any) => ({
+      ...e,
+      attributes: {
+        ...e.attributes,
+        documents: (e.attributes?.documents ?? []).filter((d: any) => d.publico === true),
+      },
+    })),
+  }
+}

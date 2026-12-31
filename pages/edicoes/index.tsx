@@ -1,6 +1,7 @@
 import React, { useState } from "react"
 import { fetcher } from "../../lib/api"
 import { parseNavbar } from "../../lib/parseNavbar"
+import { soDocumentosPublicos } from "../../lib/edicoes"
 import Layout from "../../components/Layout"
 import Head from "next/head"
 import Link from "next/link"
@@ -294,7 +295,7 @@ export async function getServerSideProps() {
       return null
     })
 
-    return { props: { social: parseNavbar(menus, "redes-social"), contato: contato ?? null, edicao: edicao ?? null, navbar: parseNavbar(menus, "menus") } }
+    return { props: { social: parseNavbar(menus, "redes-social"), contato: contato ?? null, edicao: soDocumentosPublicos(edicao) ?? null, navbar: parseNavbar(menus, "menus") } }
   } catch (error) {
     console.error("Error fetching edicoes data:", error)
     return { props: { social: [], contato: null, edicao: null, navbar: [] } }
